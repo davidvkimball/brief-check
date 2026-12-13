@@ -36,6 +36,24 @@ modules:
         - plan-launch
         - add-missing-sections
         - create-launch-plan
+  rovo:mcp:
+    - key: brief-check-mcp
+      name: Brief Check
+      tools:
+        - check-brief
+        - plan-launch
+        - add-missing-sections
+        - create-launch-plan
+  rovo:skill:
+    - key: brief-check-skill
+      source:
+        dir: skills/brief-check
+      dependencies:
+        tools:
+          - check-brief
+          - plan-launch
+          - add-missing-sections
+          - create-launch-plan
   action:
     - key: check-brief
       name: Check brief
@@ -49,8 +67,8 @@ modules:
           title: Page ID
           type: string
           required: false
-          description: The Confluence page ID. Leave empty to use the page the user is
-            looking at.
+          description: The Confluence page ID or the page's URL. Leave empty to use the
+            page the user is looking at.
     - key: plan-launch
       name: Plan launch
       function: fn-plan-launch
@@ -63,8 +81,8 @@ modules:
           title: Page ID
           type: string
           required: false
-          description: The Confluence page ID. Leave empty to use the page the user is
-            looking at.
+          description: The Confluence page ID or the page's URL. Leave empty to use the
+            page the user is looking at.
     - key: add-missing-sections
       name: Add missing sections
       function: fn-add-sections
@@ -86,8 +104,8 @@ modules:
           title: Page ID
           type: string
           required: false
-          description: The Confluence page ID. Leave empty to use the page the user is
-            looking at.
+          description: The Confluence page ID or the page's URL. Leave empty to use the
+            page the user is looking at.
     - key: create-launch-plan
       name: Create launch plan
       function: fn-create-plan
@@ -105,8 +123,8 @@ modules:
           title: Page ID
           type: string
           required: false
-          description: The Confluence page ID. Leave empty to use the page the user is
-            looking at.
+          description: The Confluence page ID or the page's URL. Leave empty to use the
+            page the user is looking at.
         createAgain:
           title: Create again
           type: boolean

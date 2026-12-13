@@ -294,3 +294,11 @@ test('space lead times can only be saved from the space settings page', async ()
   assert.match((await be.handler({ call: { functionKey: 'saveLeads', payload: { leads: { print: '30' } } }, context: bctx })).error, /Space settings/);
   assert.equal((await be.handler({ call: { functionKey: 'getLeads' }, context: bctx })).channels.find((c: any) => c.id === 'print').days, 20);
 });
+
+test('MCP clients can pass a page URL instead of an ID', async () => {
+  for (const pageId of ['https://acme.atlassian.net/wiki/spaces/MKT/pages/100/Spring+promo', 'https://acme.atlassian.net/wiki/pages/viewpage.action?pageId=100', ' 100 ']) {
+    const r = await be.actionCheckBrief({ pageId });
+    assert.equal(r.page.title, 'Spring promo', pageId);
+  }
+  assert.match((await be.actionCheckBrief({ pageId: 'https://example.com/nothing' })).error, /page ID/);
+});

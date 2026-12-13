@@ -39,10 +39,21 @@ async function analyse(page: BriefPage, timeZone?: string, accountId?: string) {
   return { page: { id: page.id, title: page.title, url: page.url }, report, ...(plan ? { plan } : {}), ...(saved ? { saved } : {}), ...(lastProject ? { lastProject } : {}), today };
 }
 
+/**
+ * MCP clients outside Confluence pass whatever the user pasted: an ID, or a page URL like
+ * https://acme.atlassian.net/wiki/spaces/MKT/pages/123456/Spring+promo (or ?pageId=123456).
+ */
+export function normalisePageId(raw: string): string | undefined {
+  const t = raw.trim();
+  if (/^\d+$/.test(t)) return t;
+  const m = /\/(?:pages|blog\/\d{4}\/\d{2}\/\d{2}|blog)\/(\d+)/.exec(t) ?? /[?&]pageId=(\d+)/.exec(t) ?? /\/(?:pages|blogposts)\/(?:edit-v2\/)?(\d+)/.exec(t);
+  return m ? m[1] : undefined;
+}
+
 function pageIdFrom(context: any, payload: any): string | undefined {
   // || not ??: Rovo can send an empty pageId, which means "the page the user is on".
   const id = context?.extension?.content?.id || payload?.pageId || payload?.context?.confluence?.contentId || payload?.context?.confluence?.pageId;
-  return id ? String(id) : undefined;
+  return id ? normalisePageId(String(id)) : undefined;
 }
 
 async function createPlan(pageId: string, projectKeyInput: string, accountId: string | undefined, timeZone: string | undefined, force: boolean) {

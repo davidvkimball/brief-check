@@ -56,13 +56,17 @@ Tasks are created in one bulk call as the user (their Jira permissions apply), n
 | add-missing-sections | Writes answers the user approved under their headings (the agent drafts them from a short interview), adds headings and prompts for the other missing parts, and returns the score before and after. Never edits existing text |
 | create-launch-plan | Creates the tasks in a named Jira project after the user agrees, links the plan at the bottom of the brief, and refuses to repeat unless told to |
 
+## Use it from Claude, Cursor or any MCP client
+
+The same four tools are exposed through Atlassian's Rovo MCP server (`rovo:mcp` module, server name **Brief Check**), so an agent outside Atlassian can check a brief, interview the owner and create the plan. Paste a page URL or ID; tools that change anything still need the user's go-ahead. `skills/brief-check/SKILL.md` is an open skill file you can add to a third-party agent so it uses the tools in the right order; the app also ships it as a `rovo:skill`.
+
 ## Run it yourself
 
 Requirements: Node 22 or 24, pnpm, the Forge CLI, an Atlassian developer site with Confluence and Jira (Rovo enabled for the agent).
 
 ```sh
 pnpm install
-pnpm check          # typecheck, manifest validation, 37 tests
+pnpm check          # typecheck, manifest validation, 38 tests
 pnpm demo           # score and plan the sample brief in the terminal
 forge register      # once, gives the app your own id
 forge deploy
@@ -77,6 +81,7 @@ forge install --product jira --site <your-site>.atlassian.net
 - `src/atlassian.ts`: Confluence v2 pages API and Jira REST calls, all as the user.
 - `src/index.ts`: the UI resolver, the byline score and the four Rovo actions. Created plans are remembered per page in Forge storage.
 - `src/frontend/index.tsx`: the byline popup in UI Kit. `src/frontend/settings.tsx`: the space settings page for lead times.
+- `skills/brief-check/SKILL.md`: the skill for Rovo and third-party agents.
 - `test/`: unit tests for scoring, dates and plans, plus an integration test that bundles the real backend with esbuild and runs every resolver and action against in-memory Confluence and Jira.
 
 Runs on Atlassian: no outside servers, no AI keys, no data leaves the site.
