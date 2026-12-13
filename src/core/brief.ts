@@ -237,6 +237,15 @@ export function detectChannels(text: string): Channel[] {
 const PLACEHOLDER = /^(tbd|tba|tbc|to be (decided|determined|confirmed)|n\/?a|\?+|-+|todo|xxx|\.\.\.|coming soon|later)\.?$/i;
 const VAGUE_AUDIENCE = /\b(everyone|everybody|anyone|all customers|general public|the public|all ages|people)\b/i;
 const hasNumber = (s: string) => /\d/.test(s);
+/** A target you can count: a number that is not just a quarter, a fiscal year or a year ("Q2 push" and "2027 refresh" are not targets). */
+const hasTarget = (s: string) =>
+  /\d/.test(
+    s
+      .replace(/\b(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t|tember)?|oct(ober)?|nov(ember)?|dec(ember)?)\.?\s+\d{1,2}(st|nd|rd|th)?\b/gi, '')
+      .replace(/\b\d{1,2}(st|nd|rd|th)?\s+(of\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/gi, '')
+      .replace(/\b\d{1,2}\/\d{1,2}(\/\d{2,4})?\b|\b\d{4}-\d{2}-\d{2}\b/g, '')
+      .replace(/\b(q[1-4]|fy\s?\d{2,4}|h[12]|(19|20)\d{2})\b/gi, ''),
+  );
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 const clip = (s: string, n = 160) => (s.length > n ? `${s.slice(0, n - 3).trimEnd()}...` : s);
 
@@ -246,7 +255,7 @@ function judge(key: FieldKey, value: string, today: string): { state: FieldState
   if (PLACEHOLDER.test(v.replace(/^[[({<"'\s]+|[\])}>"'\s]+$/g, ''))) return { state: 'missing', note: `Marked "${v}". Fill it in before work starts.` };
   switch (key) {
     case 'goal':
-      return hasNumber(v) ? { state: 'good' } : { state: 'weak', note: 'Add a number, so you can tell afterwards whether it worked.' };
+      return hasTarget(v) ? { state: 'good' } : { state: 'weak', note: 'Add a number to aim for, so you can tell afterwards whether it worked.' };
     case 'audience':
       if (VAGUE_AUDIENCE.test(v) && words(v) < 8) return { state: 'weak', note: `"${clip(v, 40)}" is hard to reach. Name the group you will actually contact.` };
       return words(v) < 3 ? { state: 'weak', note: 'Say a little more: who they are, where they are, and what they care about.' } : { state: 'good' };
@@ -265,7 +274,7 @@ function judge(key: FieldKey, value: string, today: string): { state: FieldState
     case 'owner':
       return { state: 'good' };
     case 'metric':
-      return hasNumber(v) ? { state: 'good' } : { state: 'weak', note: 'Give the metric a target number, like 25 sign-ups or a 3% click rate.' };
+      return hasTarget(v) ? { state: 'good' } : { state: 'weak', note: 'Give the metric a target number, like 25 sign-ups or a 3% click rate.' };
   }
 }
 

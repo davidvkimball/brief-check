@@ -28,7 +28,7 @@ Small marketing teams and owner-run businesses lose days to briefs that look don
 
 | Part | Weight | Good when |
 |---|---|---|
-| Goal | 15 | It has a number, like "40 bookings by May 31" |
+| Goal | 15 | It has a target number, like "40 bookings by May 31" (a date, quarter or year alone does not count) |
 | Audience | 15 | It names a group you can reach, not "everyone" |
 | Key message | 10 | It is written out as a sentence a customer would read |
 | Channels | 15 | It names channels the plan understands: email, social, website, paid ads, print, event, text messages |
@@ -42,6 +42,8 @@ Brief Check finds each part under a heading ("Target audience", "KPIs", "Go-live
 ## The launch plan
 
 Each channel brings its own steps with lead times in working days (print needs the longest: design 20 days out, proof at 15, order at 13). Brief Check adds a brief sign-off before the earliest step, a launch-day check and a results report a week after. If some steps would already be overdue, the plan says so and suggests moving the launch or cutting a channel.
+
+Teams work at different speeds, so a space admin can change when each channel's work starts under **Space settings > Brief Check** (for example, print 30 working days out if your printer is slow). The other steps for that channel stretch or shrink to fit, in order.
 
 Tasks are created in one bulk call as the user (their Jira permissions apply), named "Campaign: step", labelled `brief-<page id>` so one link shows the whole plan, with the due date set and a link back to the brief. The brief gets a line at the bottom linking to the plan, so it works both ways. If a project hides the due date field, Brief Check retries without it and writes the date into the description.
 
@@ -60,7 +62,7 @@ Requirements: Node 22 or 24, pnpm, the Forge CLI, an Atlassian developer site wi
 
 ```sh
 pnpm install
-pnpm check          # typecheck, manifest validation, 32 tests
+pnpm check          # typecheck, manifest validation, 35 tests
 pnpm demo           # score and plan the sample brief in the terminal
 forge register      # once, gives the app your own id
 forge deploy
@@ -74,7 +76,7 @@ forge install --product jira --site <your-site>.atlassian.net
 - `src/core/plan.ts`: working-day arithmetic and the per-channel lead times.
 - `src/atlassian.ts`: Confluence v2 pages API and Jira REST calls, all as the user.
 - `src/index.ts`: the UI resolver, the byline score and the four Rovo actions. Created plans are remembered per page in Forge storage.
-- `src/frontend/index.tsx`: the byline popup in UI Kit.
+- `src/frontend/index.tsx`: the byline popup in UI Kit. `src/frontend/settings.tsx`: the space settings page for lead times.
 - `test/`: unit tests for scoring, dates and plans, plus an integration test that bundles the real backend with esbuild and runs every resolver and action against in-memory Confluence and Jira.
 
 Runs on Atlassian: no outside servers, no AI keys, no data leaves the site.

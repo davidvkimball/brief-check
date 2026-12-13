@@ -261,3 +261,16 @@ test('Rovo: approved answers are written under their headings and raise the scor
   assert.match(pages.get('200')!.body, /^<h2>Goal<\/h2><p>40 tune-up bookings by May 31<\/p><h2>Audience<\/h2>/);
   assert.equal((await call('check', {}, '200')).report.score, 40);
 });
+
+test('space lead times: saved per space, used by the plan, validated', async () => {
+  const sctx = { extension: { space: { id: '5', key: 'MKT' } } };
+  const get = await be.handler({ call: { functionKey: 'getLeads' }, context: sctx });
+  assert.equal(get.channels.find((c: any) => c.id === 'print').days, 20);
+  const before = (await call('check')).plan.tasks[0].due;
+  assert.match((await be.handler({ call: { functionKey: 'saveLeads', payload: { leads: { print: '1' } } }, context: sctx })).error, /Print: use a whole number/);
+  assert.equal((await be.handler({ call: { functionKey: 'saveLeads', payload: { leads: { print: '30' } } }, context: sctx })).saved, true);
+  const after = (await call('check')).plan.tasks[0].due;
+  assert.ok(after < before, 'print starts earlier, so the sign-off moves earlier');
+  assert.equal((await be.handler({ call: { functionKey: 'getLeads' }, context: sctx })).channels.find((c: any) => c.id === 'print').days, 30);
+  assert.match((await be.handler({ call: { functionKey: 'getLeads' }, context: {} })).error, /from a space/);
+});

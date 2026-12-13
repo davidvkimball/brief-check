@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { detectChannels, extractSections, fieldForLabel, outlineFor, parseDate, scoreBrief, storageToLines } from '../src/core/brief.ts';
-import { addWorkingDays, buildPlan, campaignName, workingDaysBetween } from '../src/core/plan.ts';
+import { addWorkingDays, buildPlan, campaignName, DEFAULT_LEADS, stepsFor, validateLeads, workingDaysBetween } from '../src/core/plan.ts';
 import { sampleBrief } from '../src/core/sample.ts';
 
 const today = '2026-12-14'; // a Monday
@@ -156,4 +156,28 @@ test('words that only look like fields or months are not', () => {
   assert.equal(parseDate('after the marketing 2 review, April 3', today), '2027-04-03');
   assert.equal(parseDate('we may 5x it', today), undefined);
   assert.equal(parseDate('Launch 14 Mar.', today), '2027-03-14');
+});
+
+test('a goal needs a target, not just a date, quarter or year', () => {
+  const goal = (g: string) => scoreBrief(`<p>Goal: ${g}</p>`, today).fields.find((f) => f.key === 'goal')!.state;
+  assert.equal(goal('40 bookings by May 31'), 'good');
+  assert.equal(goal('Grow sign-ups 20%'), 'good');
+  assert.equal(goal('Q2 push'), 'weak');
+  assert.equal(goal('Busy calendar by May 31, 2027'), 'weak');
+  assert.equal(goal('Fill the calendar before 3/15'), 'weak');
+  assert.equal(goal('FY27 brand refresh'), 'weak');
+});
+
+test('lead times: validation and stretched steps keep their order', () => {
+  assert.deepEqual(validateLeads({ print: '30', email: 10, sms: '' }), { leads: { print: 30 } }, 'defaults are not stored');
+  assert.match(validateLeads({ ads: 1 }).error!, /Paid ads: use a whole number/);
+  assert.match(validateLeads({ web: 2.5 }).error!, /whole number/);
+  assert.equal(DEFAULT_LEADS.print, 20);
+  assert.deepEqual(stepsFor('print', 30).map((s) => s[1]), [30, 23, 20]);
+  const short = stepsFor('email', 3).map((s) => s[1]);
+  assert.equal(short[0], 3);
+  for (let i = 1; i < short.length; i++) assert.ok(short[i] >= 1 && short[i] <= short[i - 1]);
+  const p = buildPlan('2027-03-15', ['print'], today, { print: 30 });
+  assert.equal(p.tasks[0].summary, 'Sign off the brief');
+  assert.equal(p.tasks[0].due, addWorkingDays('2027-03-15', -32));
 });

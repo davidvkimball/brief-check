@@ -10,6 +10,14 @@ modules:
       icon: resource:icons;brief.svg
       dynamicProperties:
         function: fn-byline
+  confluence:spaceSettings:
+    - key: brief-check-space-settings
+      resource: settings
+      route: brief-check
+      resolver:
+        function: resolver
+      render: native
+      title: Brief Check
   rovo:agent:
     - key: brief-check-agent
       name: Brief Check
@@ -121,6 +129,8 @@ modules:
 resources:
   - key: main
     path: src/frontend/index.tsx
+  - key: settings
+    path: src/frontend/settings.tsx
   - key: icons
     path: static/icons
   - key: agent-prompt

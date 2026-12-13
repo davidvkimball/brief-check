@@ -67,10 +67,44 @@ export function campaignName(title: string): string {
   return t || title.trim() || 'Launch';
 }
 
-export function buildPlan(launchDate: string, channels: Channel[], today: string): LaunchPlan {
+/** Lead times a team can change per space: working days before launch that each channel's first step starts. */
+export type LeadTimes = Partial<Record<Channel, number>>;
+
+export const CHANNELS: Channel[] = ['email', 'social', 'web', 'ads', 'print', 'event', 'sms'];
+export const DEFAULT_LEADS: Record<Channel, number> = Object.fromEntries(CHANNELS.map((c) => [c, STEPS[c][0][1]])) as Record<Channel, number>;
+export const CHANNEL_NAMES = CHANNEL_LABEL;
+
+/** Clean lead times from a settings form: whole working days from 2 to 120, unknown channels dropped. */
+export function validateLeads(input: Record<string, unknown>): { leads?: LeadTimes; error?: string } {
+  const leads: LeadTimes = {};
+  for (const c of CHANNELS) {
+    const v = input[c];
+    if (v === undefined || v === '' || v === null) continue;
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 2 || n > 120) return { error: `${CHANNEL_LABEL[c]}: use a whole number of working days from 2 to 120.` };
+    if (n !== DEFAULT_LEADS[c]) leads[c] = n;
+  }
+  return { leads };
+}
+
+/** A channel's steps stretched or squeezed so the first one starts `lead` working days out. Order is kept and every step is at least 1 day before launch. */
+export function stepsFor(c: Channel, lead?: number): [string, number][] {
+  const base = STEPS[c];
+  if (!lead || lead === base[0][1]) return base;
+  const k = lead / base[0][1];
+  let prev = Infinity;
+  return base.map(([summary, before], i) => {
+    let d = i === 0 ? lead : Math.max(1, Math.round(before * k));
+    if (d >= prev) d = Math.max(1, prev - 1);
+    prev = d;
+    return [summary, d] as [string, number];
+  });
+}
+
+export function buildPlan(launchDate: string, channels: Channel[], today: string, leads: LeadTimes = {}): LaunchPlan {
   const used: Channel[] = channels.length ? channels : ['email', 'social'];
   const steps: { summary: string; before: number; channel?: Channel }[] = [];
-  for (const c of used) for (const [summary, before] of STEPS[c]) steps.push({ summary: `${summary} (${CHANNEL_LABEL[c]})`, before, channel: c });
+  for (const c of used) for (const [summary, before] of stepsFor(c, leads[c])) steps.push({ summary: `${summary} (${CHANNEL_LABEL[c]})`, before, channel: c });
   const longest = Math.max(...steps.map((s) => s.before));
   steps.push({ summary: 'Sign off the brief', before: longest + 2 });
   steps.push({ summary: 'Launch day: check everything went out', before: 0 });

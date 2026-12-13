@@ -1,7 +1,7 @@
 import Resolver from '@forge/resolver';
 import { kvs } from '@forge/kvs';
 import { answersFor, outlineFor, planNote, scoreBrief, type BriefReport } from './core/brief';
-import { buildPlan, campaignName, type LaunchPlan } from './core/plan';
+import { buildPlan, campaignName, CHANNELS, CHANNEL_NAMES, DEFAULT_LEADS, validateLeads, type LaunchPlan, type LeadTimes } from './core/plan';
 import { SAMPLE_TITLE, sampleBrief } from './core/sample';
 import { appendToPage, createPage, createTasks, getPage, getProject, jqlLink, type BriefPage } from './atlassian';
 
@@ -26,12 +26,14 @@ function todayIso(timeZone = 'America/Los_Angeles'): string {
 const planKey = (pageId: string) => `plan:${pageId}`;
 const projectKeyFor = (accountId?: string) => `project:${accountId ?? 'anon'}`;
 const labelFor = (pageId: string) => `brief-${pageId}`;
+const leadsKey = (spaceId: string) => `leads:${spaceId}`;
+const leadsFor = async (spaceId: string) => ((await kvs.get(leadsKey(spaceId))) as LeadTimes | undefined) ?? {};
 const PROJECT_KEY = /^[A-Z][A-Z0-9_]{0,19}$/;
 
 async function analyse(page: BriefPage, timeZone?: string, accountId?: string) {
   const today = todayIso(timeZone);
   const report = scoreBrief(page.storage, today);
-  const plan = report.launchDate ? buildPlan(report.launchDate, report.channels, today) : undefined;
+  const plan = report.launchDate ? buildPlan(report.launchDate, report.channels, today, await leadsFor(page.spaceId)) : undefined;
   const saved = (await kvs.get(planKey(page.id))) as SavedPlan | undefined;
   const lastProject = (await kvs.get(projectKeyFor(accountId))) as string | undefined;
   return { page: { id: page.id, title: page.title, url: page.url }, report, ...(plan ? { plan } : {}), ...(saved ? { saved } : {}), ...(lastProject ? { lastProject } : {}), today };
@@ -53,7 +55,7 @@ async function createPlan(pageId: string, projectKeyInput: string, accountId: st
   const report = scoreBrief(page.storage, today);
   if (!report.launchDate) return { error: 'The brief needs a launch date before a plan can count back from it.' };
   if (report.launchDate < today) return { error: 'The launch date has passed. Change it in the brief first.' };
-  const plan = buildPlan(report.launchDate, report.channels, today);
+  const plan = buildPlan(report.launchDate, report.channels, today, await leadsFor(page.spaceId));
   const project = await getProject(projectKey);
   const label = labelFor(page.id);
   const { created, failed } = await createTasks(project, plan.tasks, label, { title: page.title, url: page.url, campaign: campaignName(page.title) });
@@ -130,6 +132,30 @@ resolver.define('createPlan', async ({ context, payload }) => {
   }
 });
 
+// ---- Space settings: lead times per channel ----
+
+function spaceIdFrom(context: any): string | undefined {
+  const id = context?.extension?.space?.id;
+  return id ? String(id) : undefined;
+}
+
+resolver.define('getLeads', async ({ context }) => {
+  const spaceId = spaceIdFrom(context);
+  if (!spaceId) return { error: 'Open Brief Check settings from a space.' };
+  const saved = await leadsFor(spaceId);
+  return { channels: CHANNELS.map((c) => ({ id: c, name: CHANNEL_NAMES[c], days: saved[c] ?? DEFAULT_LEADS[c], defaultDays: DEFAULT_LEADS[c] })) };
+});
+
+resolver.define('saveLeads', async ({ context, payload }) => {
+  const spaceId = spaceIdFrom(context);
+  if (!spaceId) return { error: 'Open Brief Check settings from a space.' };
+  // Confluence shows space settings only to space admins; the values only shape suggested due dates.
+  const { leads, error } = validateLeads((payload as { leads?: Record<string, unknown> }).leads ?? {});
+  if (error) return { error };
+  await kvs.set(leadsKey(spaceId), leads);
+  return { saved: true };
+});
+
 export const handler = resolver.getDefinitions();
 
 // ---- Byline title: the score shows on the page without opening anything ----
@@ -183,7 +209,7 @@ export async function actionPlanLaunch(payload: any) {
     const today = todayIso();
     const report = scoreBrief(page.storage, today);
     if (!report.launchDate) return { ...briefForAgent(page, report), error: 'The brief has no launch date, so there is nothing to count back from. Ask the user for one.' };
-    return briefForAgent(page, report, buildPlan(report.launchDate, report.channels, today));
+    return briefForAgent(page, report, buildPlan(report.launchDate, report.channels, today, await leadsFor(page.spaceId)));
   } catch (e) {
     return fail(e);
   }
