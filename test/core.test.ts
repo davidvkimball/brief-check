@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { detectChannels, extractSections, fieldForLabel, outlineFor, parseDate, scoreBrief, storageToLines } from '../src/core/brief.ts';
-import { addWorkingDays, buildPlan, workingDaysBetween } from '../src/core/plan.ts';
+import { addWorkingDays, buildPlan, campaignName, workingDaysBetween } from '../src/core/plan.ts';
 import { sampleBrief } from '../src/core/sample.ts';
 
 const today = '2026-12-14'; // a Monday
@@ -55,7 +55,7 @@ test('the sample brief is caught on audience, goal, budget and metric', () => {
   assert.deepEqual(r.channels, ['email', 'social', 'print']);
   assert.equal(r.score, 8 + 8 + 10 + 15 + 15 + 0 + 10 + 5);
   assert.equal(r.verdict, 'almost');
-  assert.match(r.next!, /^Add the budget/);
+  assert.equal(r.next, 'Fill in the budget. It still says "TBD".');
 });
 
 test('an empty page scores zero and asks for the goal first', () => {
@@ -99,11 +99,11 @@ test('working days skip weekends', () => {
 });
 
 test('plan works back from launch and flags late tasks', () => {
-  const p = buildPlan('2027-03-15', ['email', 'print'], today, 'Spring promo');
+  const p = buildPlan('2027-03-15', ['email', 'print'], today);
   assert.equal(p.tasks.length, 4 + 3 + 3);
-  assert.equal(p.tasks[0].summary, 'Sign off the brief for Spring promo');
+  assert.equal(p.tasks[0].summary, 'Sign off the brief');
   assert.equal(p.tasks[0].due, addWorkingDays('2027-03-15', -22));
-  assert.equal(p.tasks.at(-1)!.summary, 'Report results against the goal for Spring promo');
+  assert.equal(p.tasks.at(-1)!.summary, 'Report results against the goal');
   assert.equal(p.lateCount, 0);
   for (let i = 1; i < p.tasks.length; i++) assert.ok(p.tasks[i - 1].due <= p.tasks[i].due);
 
@@ -112,4 +112,11 @@ test('plan works back from launch and flags late tasks', () => {
   assert.match(tight.summary, /overdue/);
   assert.match(buildPlan('2026-12-01', [], today).summary, /passed/);
   assert.equal(buildPlan('2027-03-15', [], today).tasks.filter((t) => t.channel).length, 4 + 3); // email and social by default
+});
+
+test('campaign names drop the word brief', () => {
+  assert.equal(campaignName('Spring tune-up promo brief'), 'Spring tune-up promo');
+  assert.equal(campaignName('Holiday sale - campaign brief'), 'Holiday sale');
+  assert.equal(campaignName('Brief'), 'Brief');
+  assert.equal(campaignName('Open house'), 'Open house');
 });

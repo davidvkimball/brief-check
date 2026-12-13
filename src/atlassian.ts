@@ -92,12 +92,12 @@ export interface CreatedIssue {
  * Create the plan's tasks in one bulk call. Some projects hide the due date
  * field: those tasks are retried without it, with the date in the description.
  */
-export async function createTasks(project: JiraProject, tasks: PlanTask[], label: string, brief: { title: string; url: string }): Promise<{ created: CreatedIssue[]; failed: string[] }> {
+export async function createTasks(project: JiraProject, tasks: PlanTask[], label: string, brief: { title: string; url: string; campaign: string }): Promise<{ created: CreatedIssue[]; failed: string[] }> {
   const body = (t: PlanTask, withDue: boolean) => ({
     fields: {
       project: { key: project.key },
       issuetype: { id: project.taskTypeId },
-      summary: t.summary,
+      summary: `${brief.campaign}: ${t.summary}`,
       labels: [label],
       ...(withDue ? { duedate: t.due } : {}),
       description: adf(`${withDue ? '' : `Due ${t.due}. `}From the brief "${brief.title}".`, brief.url ? { label: 'Open the brief', href: brief.url } : undefined),

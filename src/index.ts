@@ -1,7 +1,7 @@
 import Resolver from '@forge/resolver';
 import { kvs } from '@forge/kvs';
 import { outlineFor, scoreBrief, type BriefReport } from './core/brief';
-import { buildPlan, type LaunchPlan } from './core/plan';
+import { buildPlan, campaignName, type LaunchPlan } from './core/plan';
 import { SAMPLE_TITLE, sampleBrief } from './core/sample';
 import { appendToPage, createPage, createTasks, getPage, getProject, jqlLink, type BriefPage } from './atlassian';
 
@@ -31,7 +31,7 @@ const PROJECT_KEY = /^[A-Z][A-Z0-9_]{0,19}$/;
 async function analyse(page: BriefPage, timeZone?: string, accountId?: string) {
   const today = todayIso(timeZone);
   const report = scoreBrief(page.storage, today);
-  const plan = report.launchDate ? buildPlan(report.launchDate, report.channels, today, page.title) : undefined;
+  const plan = report.launchDate ? buildPlan(report.launchDate, report.channels, today) : undefined;
   const saved = (await kvs.get(planKey(page.id))) as SavedPlan | undefined;
   const lastProject = (await kvs.get(projectKeyFor(accountId))) as string | undefined;
   return { page: { id: page.id, title: page.title, url: page.url }, report, ...(plan ? { plan } : {}), ...(saved ? { saved } : {}), ...(lastProject ? { lastProject } : {}), today };
@@ -52,10 +52,10 @@ async function createPlan(pageId: string, projectKeyInput: string, accountId: st
   const report = scoreBrief(page.storage, today);
   if (!report.launchDate) return { error: 'The brief needs a launch date before a plan can count back from it.' };
   if (report.launchDate < today) return { error: 'The launch date has passed. Change it in the brief first.' };
-  const plan = buildPlan(report.launchDate, report.channels, today, page.title);
+  const plan = buildPlan(report.launchDate, report.channels, today);
   const project = await getProject(projectKey);
   const label = labelFor(page.id);
-  const { created, failed } = await createTasks(project, plan.tasks, label, { title: page.title, url: page.url });
+  const { created, failed } = await createTasks(project, plan.tasks, label, { title: page.title, url: page.url, campaign: campaignName(page.title) });
   if (!created.length) return { error: `Jira did not create any tasks in ${projectKey}.${failed.length ? ` First problem: ${failed[0]}.` : ''}` };
   const record: SavedPlan = { projectKey, label, keys: created.map((c) => c.key), link: jqlLink(page.site, label), createdAt: today, launchDate: report.launchDate };
   await kvs.set(planKey(page.id), record);
@@ -173,7 +173,7 @@ export async function actionPlanLaunch(payload: any) {
     const today = todayIso();
     const report = scoreBrief(page.storage, today);
     if (!report.launchDate) return { ...briefForAgent(page, report), error: 'The brief has no launch date, so there is nothing to count back from. Ask the user for one.' };
-    return briefForAgent(page, report, buildPlan(report.launchDate, report.channels, today, page.title));
+    return briefForAgent(page, report, buildPlan(report.launchDate, report.channels, today));
   } catch (e) {
     return fail(e);
   }

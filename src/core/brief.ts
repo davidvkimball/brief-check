@@ -258,7 +258,14 @@ export function scoreBrief(storage: string, today: string): BriefReport {
   // Next step: the heaviest missing field, else the heaviest weak one.
   const order = [...fields].filter((f) => f.state !== 'good').sort((a, b) => (a.state === b.state ? b.weight - a.weight : a.state === 'missing' ? -1 : 1));
   const top = order[0];
-  const next = top ? `${top.state === 'missing' ? 'Add' : 'Sharpen'} the ${top.label.toLowerCase()}: ${top.note}` : undefined;
+  const name = top?.label.toLowerCase();
+  const next = !top
+    ? undefined
+    : top.state === 'weak'
+      ? `Sharpen the ${name}: ${top.note}`
+      : top.value
+        ? `Fill in the ${name}. It still says "${top.value}".`
+        : `Add the ${name}: ${top.note}`;
   return { score, verdict, verdictLabel, fields, channels, ...(launchDate ? { launchDate } : {}), ...(next ? { next } : {}), wordCount: words(all) };
 }
 

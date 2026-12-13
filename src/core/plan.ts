@@ -61,14 +61,20 @@ export function workingDaysBetween(a: string, b: string): number {
   return n * sign;
 }
 
-export function buildPlan(launchDate: string, channels: Channel[], today: string, campaign = 'the launch'): LaunchPlan {
+/** A short campaign name for Jira summaries: "Spring tune-up promo brief" becomes "Spring tune-up promo". */
+export function campaignName(title: string): string {
+  const t = title.replace(/\s*[-:|]?\s*(campaign|launch|marketing|creative|project)?\s*brief\s*$/i, '').trim();
+  return t || title.trim() || 'Launch';
+}
+
+export function buildPlan(launchDate: string, channels: Channel[], today: string): LaunchPlan {
   const used: Channel[] = channels.length ? channels : ['email', 'social'];
   const steps: { summary: string; before: number; channel?: Channel }[] = [];
   for (const c of used) for (const [summary, before] of STEPS[c]) steps.push({ summary: `${summary} (${CHANNEL_LABEL[c]})`, before, channel: c });
   const longest = Math.max(...steps.map((s) => s.before));
-  steps.push({ summary: `Sign off the brief for ${campaign}`, before: longest + 2 });
-  steps.push({ summary: `Launch day: check everything went out for ${campaign}`, before: 0 });
-  steps.push({ summary: `Report results against the goal for ${campaign}`, before: -5 });
+  steps.push({ summary: 'Sign off the brief', before: longest + 2 });
+  steps.push({ summary: 'Launch day: check everything went out', before: 0 });
+  steps.push({ summary: 'Report results against the goal', before: -5 });
   const tasks = steps
     .map((s) => {
       const due = addWorkingDays(launchDate, -s.before);

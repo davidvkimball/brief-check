@@ -10,7 +10,8 @@
     "test": "node --test --test-concurrency=1 test/*.test.ts",
     "lint": "forge lint",
     "check": "pnpm typecheck && pnpm check:manifest && pnpm test",
-    "check:manifest": "node scripts/validate-manifest.cjs"
+    "check:manifest": "node scripts/validate-manifest.cjs",
+    "demo": "node scripts/preview.ts"
   },
   "dependencies": {
     "@forge/api": "^8.5.1",

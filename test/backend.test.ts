@@ -120,7 +120,7 @@ test('check scores the page, finds the channels and previews a plan', async () =
 test('byline title shows the score', async () => {
   const r = await be.bylineProperties({ context: { extension: { content: { id: '100' } } } });
   assert.match(r.title, /^Brief \d+\/100$/);
-  assert.match(r.tooltip, /^Almost there\. Add the budget/);
+  assert.equal(r.tooltip, 'Almost there. Fill in the budget. It still says "TBD".');
   assert.deepEqual(await be.bylineProperties({}), { title: 'Brief Check' });
   assert.deepEqual(await be.bylineProperties({ context: { extension: { content: { id: '999' } } } }), { title: 'Brief Check' });
 });
@@ -131,6 +131,7 @@ test('create plan makes dated, labelled tasks once, then asks before repeating',
   assert.equal(r.created.length, 13);
   assert.equal(issues[0].fields.issuetype.id, '11', 'Task, not Epic');
   assert.deepEqual(issues[0].fields.labels, ['brief-100']);
+  assert.equal(issues[0].fields.summary, 'Spring promo: Sign off the brief');
   assert.match(issues[0].fields.duedate, /^\d{4}-\d{2}-\d{2}$/);
   assert.equal(issues[0].fields.description.content[0].content.at(-1).marks[0].attrs.href, 'https://acme.atlassian.net/wiki/spaces/MKT/pages/100');
   assert.match(r.saved.link, /^https:\/\/acme\.atlassian\.net\/issues\/\?jql=labels/);
