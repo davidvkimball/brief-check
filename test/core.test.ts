@@ -23,7 +23,7 @@ test('storage format becomes headings, table rows and text', () => {
 
 test('sections come from headings, colons and tables', () => {
   const s = extractSections(['# Goal', 'Sell 40 passes', 'more text', 'Budget: $500', 'Owner | Maya', '# Notes', 'ignored', 'Audience:', 'Past customers in town']);
-  assert.equal(s.goal, 'Sell 40 passes more text');
+  assert.equal(s.goal, 'Sell 40 passes; more text');
   assert.equal(s.budget, '$500');
   assert.equal(s.owner, 'Maya');
   assert.equal(s.audience, 'Past customers in town');

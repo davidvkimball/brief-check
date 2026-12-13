@@ -129,6 +129,9 @@ export function fieldForLabel(label: string): FieldKey | undefined {
 
 /** Lines starting with this are prompts the app wrote, not the team's answers. */
 export const PROMPT = 'Fill in:';
+/** The line written back to the brief after a plan is created. Not part of the brief, so never scored. */
+export const PLAN_NOTE = 'Brief Check plan:';
+const skipLine = (l: string) => l.startsWith(PROMPT) || l.startsWith(PLAN_NOTE);
 
 /** Collect the text written under each field. Headings start a section; "Label: value" and two-cell table rows fill one directly. */
 export function extractSections(lines: string[]): Partial<Record<FieldKey, string>> {
@@ -136,12 +139,13 @@ export function extractSections(lines: string[]): Partial<Record<FieldKey, strin
   const add = (k: FieldKey, text: string) => {
     const t = text.trim();
     if (!t) return;
-    out[k] = out[k] ? `${out[k]} ${t}` : t;
+    // Separate lines (list items, paragraphs) stay readable when shown back: "Email to past customers; Instagram posts".
+    out[k] = out[k] ? `${out[k]}${/[.!?;:,]$/.test(out[k]!) ? '' : ';'} ${t}` : t;
   };
   let current: FieldKey | undefined;
   for (const line of lines) {
     // Prompts added by "Add missing sections" are not answers.
-    if (line.startsWith(PROMPT)) continue;
+    if (skipLine(line)) continue;
     if (line.startsWith('# ')) {
       current = fieldForLabel(line.slice(2));
       // An empty heading still counts as "present", so nothing adds it twice.
@@ -244,7 +248,7 @@ function judge(key: FieldKey, value: string, today: string): { state: FieldState
     case 'goal':
       return hasNumber(v) ? { state: 'good' } : { state: 'weak', note: 'Add a number, so you can tell afterwards whether it worked.' };
     case 'audience':
-      if (VAGUE_AUDIENCE.test(v) && words(v) < 8) return { state: 'weak', note: '"Everyone" is hard to reach. Name the group you will actually contact.' };
+      if (VAGUE_AUDIENCE.test(v) && words(v) < 8) return { state: 'weak', note: `"${clip(v, 40)}" is hard to reach. Name the group you will actually contact.` };
       return words(v) < 3 ? { state: 'weak', note: 'Say a little more: who they are, where they are, and what they care about.' } : { state: 'good' };
     case 'message':
       return words(v) < 5 ? { state: 'weak', note: 'Write the message out as a sentence a customer would read.' } : { state: 'good' };
@@ -268,7 +272,7 @@ function judge(key: FieldKey, value: string, today: string): { state: FieldState
 export function scoreBrief(storage: string, today: string): BriefReport {
   const lines = storageToLines(storage);
   const sections = extractSections(lines);
-  const all = lines.filter((l) => !l.startsWith('# ') && !l.startsWith(PROMPT)).join(' ');
+  const all = lines.filter((l) => !l.startsWith('# ') && !skipLine(l)).join(' ');
   const fields: FieldResult[] = FIELDS.map((f) => {
     const value = sections[f.key] ?? '';
     const { state, note } = judge(f.key, value, today);
@@ -302,4 +306,30 @@ export function outlineFor(missing: FieldKey[]): string {
     .map((k) => FIELDS.find((f) => f.key === k)!)
     .map((f) => `<h2>${esc(f.label)}</h2><p><em>${PROMPT} ${esc(f.ask)}</em></p>`)
     .join('');
+}
+
+const escXml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/**
+ * Storage XHTML for answers the user approved (usually drafted by the Rovo agent),
+ * written as "Label: answer" lines. Lines that name no field are ignored.
+ */
+export function answersFor(text: string): { xhtml: string; fields: FieldKey[] } {
+  const fields: FieldKey[] = [];
+  let xhtml = '';
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^\s*[-*]?\s*([^:]{1,40}):\s*(.+)$/.exec(line);
+    if (!m) continue;
+    const key = fieldForLabel(m[1]);
+    if (!key || fields.includes(key)) continue;
+    fields.push(key);
+    xhtml += `<h2>${escXml(FIELDS.find((f) => f.key === key)!.label)}</h2><p>${escXml(m[2].trim())}</p>`;
+  }
+  return { xhtml, fields };
+}
+
+/** The line linking the brief to its Jira plan. */
+export function planNote(count: number, projectKey: string, link: string, date: string): string {
+  const what = `${count} tasks in ${escXml(projectKey)}`;
+  return `<hr /><p><em>${PLAN_NOTE} ${link ? `<a href="${escXml(link)}">${what}</a>` : what}, created ${escXml(date)}.</em></p>`;
 }

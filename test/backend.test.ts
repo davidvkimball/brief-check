@@ -233,3 +233,31 @@ test('blog posts work too: read, add sections, and a sample goes to the space ro
   assert.ok(s.created);
   assert.equal(pages.get('300')!.parentId, undefined);
 });
+
+test('a created plan is linked at the bottom of the brief, and the link never changes the score', async () => {
+  const before = (await call('check')).report.score;
+  const r = await call('createPlan', { projectKey: 'MKT' });
+  assert.equal(r.linkedOnPage, true);
+  assert.match(pages.get('100')!.body, /<hr \/><p><em>Brief Check plan: <a href="https:\/\/acme\.atlassian\.net\/issues\/\?jql=[^"]+">13 tasks in MKT<\/a>, created \d{4}-\d{2}-\d{2}\.<\/em><\/p>$/);
+  assert.equal((await call('check')).report.score, before);
+  // A save clash on the link does not undo the tasks.
+  conflict = true;
+  const again = await call('createPlan', { projectKey: 'MKT', force: true });
+  assert.equal(again.created.length, 13);
+  assert.equal(again.linkedOnPage, false);
+});
+
+test('byline: a score only on pages that look like briefs', async () => {
+  pages.set('500', { id: '500', title: 'Team meeting', spaceId: '5', version: 1, body: '<h2>Attendees</h2><p>Ana, Sam</p><h2>Notes</h2><p>We talked about the budget: $40 for snacks.</p>' });
+  assert.deepEqual(await be.bylineProperties({ context: { extension: { content: { id: '500' } } } }), { title: 'Brief Check', tooltip: 'Check this page as a campaign brief' });
+});
+
+test('Rovo: approved answers are written under their headings and raise the score', async () => {
+  const r = await be.actionAddSections({ pageId: '200', answers: 'Goal: 40 tune-up bookings by May 31\nAudience: Past service customers within 10 miles\n- Budget: $300 for flyers and boosted posts\nNot a field: ignored' });
+  assert.deepEqual(r.answered, ['Goal', 'Audience', 'Budget']);
+  assert.equal(r.added.length, 5, 'prompts for the other five');
+  assert.equal(r.scoreBefore, 0);
+  assert.equal(r.scoreAfter, 40);
+  assert.match(pages.get('200')!.body, /^<h2>Goal<\/h2><p>40 tune-up bookings by May 31<\/p><h2>Audience<\/h2>/);
+  assert.equal((await call('check', {}, '200')).report.score, 40);
+});

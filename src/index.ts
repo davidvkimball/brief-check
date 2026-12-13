@@ -1,6 +1,6 @@
 import Resolver from '@forge/resolver';
 import { kvs } from '@forge/kvs';
-import { outlineFor, scoreBrief, type BriefReport } from './core/brief';
+import { answersFor, outlineFor, planNote, scoreBrief, type BriefReport } from './core/brief';
 import { buildPlan, campaignName, type LaunchPlan } from './core/plan';
 import { SAMPLE_TITLE, sampleBrief } from './core/sample';
 import { appendToPage, createPage, createTasks, getPage, getProject, jqlLink, type BriefPage } from './atlassian';
@@ -61,7 +61,14 @@ async function createPlan(pageId: string, projectKeyInput: string, accountId: st
   const record: SavedPlan = { projectKey, label, keys: created.map((c) => c.key), link: jqlLink(page.site, label), createdAt: today, launchDate: report.launchDate };
   await kvs.set(planKey(page.id), record);
   await kvs.set(projectKeyFor(accountId), projectKey);
-  return { saved: record, created, failed, issueType: project.taskTypeName, noDueDate: created.filter((c) => !c.dueSet).length };
+  // Link back from the brief to the plan. A failure here (no edit rights, a save clash) does not undo the tasks.
+  let linkedOnPage = true;
+  try {
+    await appendToPage(page, planNote(record.keys.length, projectKey, record.link, today), 'Brief Check linked the launch plan');
+  } catch {
+    linkedOnPage = false;
+  }
+  return { saved: record, created, failed, issueType: project.taskTypeName, noDueDate: created.filter((c) => !c.dueSet).length, linkedOnPage };
 }
 
 const fail = (e: unknown) => ({ error: e instanceof Error ? e.message : 'Something went wrong. Try again.' });
@@ -133,6 +140,8 @@ export async function bylineProperties(payload: any) {
     if (!id) return { title: 'Brief Check' };
     const page = await getPage(id, true);
     const r = scoreBrief(page.storage, todayIso());
+    // Only pages that look like briefs get a score; meeting notes keep a quiet label.
+    if (r.fields.filter((f) => f.present).length < 3) return { title: 'Brief Check', tooltip: 'Check this page as a campaign brief' };
     return { title: `Brief ${r.score}/100`, tooltip: r.next ? `${r.verdictLabel}. ${r.next}` : `${r.verdictLabel}. Create the launch plan.` };
   } catch {
     return { title: 'Brief Check' };
@@ -195,11 +204,15 @@ export async function actionAddSections(payload: any) {
   if (!id) return { error: 'Open a Confluence page with a brief, or give me its page ID.' };
   try {
     const page = await getPage(id);
+    const answers = typeof payload?.answers === 'string' ? answersFor(payload.answers) : { xhtml: '', fields: [] };
     const report = scoreBrief(page.storage, todayIso());
-    const missing = report.fields.filter((f) => !f.present).map((f) => f.key);
-    if (!missing.length) return { added: [], message: 'Every section already has a heading or a value.' };
-    await appendToPage(page, outlineFor(missing), 'Brief Check added the missing sections');
-    return { added: missing.map((k) => report.fields.find((f) => f.key === k)!.label) };
+    const missing = report.fields.filter((f) => !f.present && !answers.fields.includes(f.key)).map((f) => f.key);
+    const xhtml = answers.xhtml + outlineFor(missing);
+    if (!xhtml) return { added: [], message: 'Every section already has a heading or a value.' };
+    await appendToPage(page, xhtml, answers.fields.length ? 'Brief Check added answers the user approved' : 'Brief Check added the missing sections');
+    const label = (k: string) => report.fields.find((f) => f.key === k)!.label;
+    const after = scoreBrief(page.storage + xhtml, todayIso());
+    return { answered: answers.fields.map(label), added: missing.map(label), scoreBefore: report.score, scoreAfter: after.score };
   } catch (e) {
     return fail(e);
   }

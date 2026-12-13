@@ -40,6 +40,7 @@ function App() {
   const [notice, setNotice] = useState<{ appearance: 'success' | 'error' | 'information'; text: string; link?: { href: string; label: string } } | null>(null);
   const [project, setProject] = useState('');
   const [confirmAgain, setConfirmAgain] = useState(false);
+  const [showAll, setShowAll] = useState(false);
 
   const load = async () => {
     const r = (await invoke('check')) as CheckResult;
@@ -80,13 +81,13 @@ function App() {
 
   const createPlan = () =>
     run('plan', async () => {
-      const r = (await invoke('createPlan', { projectKey: project, force: confirmAgain })) as { saved?: Saved; created?: { key: string }[]; failed?: string[]; noDueDate?: number; error?: string };
+      const r = (await invoke('createPlan', { projectKey: project, force: confirmAgain })) as { saved?: Saved; created?: { key: string }[]; failed?: string[]; noDueDate?: number; linkedOnPage?: boolean; error?: string };
       if (r.error) {
         if (r.saved) setConfirmAgain(true);
         return setNotice({ appearance: 'error', text: r.error });
       }
       setConfirmAgain(false);
-      const extra = [r.failed?.length ? `${r.failed.length} could not be created.` : '', r.noDueDate ? `${r.noDueDate} have the due date in the description because the project hides the due date field.` : ''].filter(Boolean).join(' ');
+      const extra = [r.failed?.length ? `${r.failed.length} could not be created.` : '', r.noDueDate ? `${r.noDueDate} have the due date in the description because the project hides the due date field.` : '', r.linkedOnPage ? 'A link to them is at the bottom of the brief.' : 'The link could not be added to the brief (no edit rights or someone was saving).'].filter(Boolean).join(' ');
       setNotice({ appearance: 'success', text: `Created ${r.created?.length ?? 0} tasks in ${r.saved?.projectKey}. ${extra}`.trim(), link: r.saved?.link ? { href: r.saved.link, label: 'See them in Jira' } : undefined });
       await load();
     });
@@ -176,7 +177,7 @@ function App() {
           <>
             <Text>{`Launch ${fmt(plan.launchDate)}. ${plan.summary}`}</Text>
             <Stack space="space.0">
-              {plan.tasks.map((t, i) => (
+              {(showAll ? plan.tasks : plan.tasks.slice(0, 6)).map((t, i) => (
                 <Box key={`${t.summary}-${i}`} xcss={row}>
                   <Inline space="space.100" alignBlock="center">
                     <Text>{fmt(t.due)}</Text>
@@ -186,6 +187,9 @@ function App() {
                 </Box>
               ))}
             </Stack>
+            {plan.tasks.length > 6 && (
+              <Button appearance="subtle" onClick={() => setShowAll(!showAll)}>{showAll ? 'Show fewer' : `Show all ${plan.tasks.length} tasks`}</Button>
+            )}
             {saved && (
               <SectionMessage appearance="information">
                 <Text>{`Plan created ${fmt(saved.createdAt)}: ${saved.keys.length} tasks in ${saved.projectKey} (${saved.keys[0]} to ${saved.keys.at(-1)}).`}</Text>
@@ -206,6 +210,13 @@ function App() {
           </>
         )}
       </Stack>
+
+      {!empty && (
+        <Inline space="space.100" alignBlock="center">
+          <Text color="color.text.subtle">New to Brief Check?</Text>
+          <Button appearance="subtle" onClick={sample} isDisabled={busy !== null}>{busy === 'sample' ? 'Creating...' : 'Create a sample brief'}</Button>
+        </Inline>
+      )}
     </Stack>
   );
 }

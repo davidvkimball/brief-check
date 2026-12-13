@@ -9,16 +9,16 @@ Built for Codegeist 2026, Apps for Business Teams.
 ## Judges: try it in five minutes
 
 1. Install the app on your Confluence and Jira site with the installation link on the Devpost page. Brief Check lives in Confluence and creates tasks in Jira, so install it on both.
-2. Open any Confluence page. Under the title, in the byline, you will see **Brief Check** (or **Brief 0/100** on an empty page). Click it.
-3. Click **Create a sample brief**. A new child page appears with a half-finished spring promotion brief for a bike shop. Open it.
+2. Open any Confluence page. Under the title, in the byline, you will see **Brief Check** (pages that already look like a brief show their score instead, like **Brief 71/100**). Click it.
+3. Click **Create a sample brief** (at the bottom of the popup, or in the middle on an empty page). A new child page appears with a half-finished spring promotion brief for a bike shop. Open it.
 4. Its byline now reads **Brief 71/100**. Click it: the goal has no number, the audience is "Everyone", the budget says "TBD", and the success metric has no target. The plan below lists 13 tasks for email, social and print, each with a working-day due date counted back from the launch six weeks out.
-5. Type a Jira project key (any project you can create issues in) and click **Create 13 Jira tasks**. Click **See them in Jira** for the list, sorted by due date. Click the button again and Brief Check asks before making a second set.
-6. Open Rovo chat on the sample page, pick the **Brief Check** agent, and ask "What is missing from this brief?" or "Plan the launch from this brief". It uses the same actions and asks before it changes the page or creates tasks.
+5. Type a Jira project key (any project you can create issues in) and click **Create 13 Jira tasks**. Click **See them in Jira** for the list, sorted by due date. Reload the brief: a line at the bottom links to the plan. Click the button again and Brief Check asks before making a second set.
+6. Open Rovo chat on the sample page, pick the **Brief Check** agent, and ask "Help me fill in the weak parts of this brief". It asks you one question per part, drafts the answers, and writes them into the page only after you approve, then tells you the score before and after. "Plan the launch from this brief" previews the tasks; it creates them only after you name the project and agree.
 7. On an empty page, click **Add the sections**. Brief Check appends a heading and a one-line prompt for each of the eight parts. The prompts never count toward the score, so the page stays at 0 until someone writes real answers.
 
 ![The Brief Check popup next to the sample brief](docs/preview.png)
 
-*The picture above is rendered from the app's real scoring and planning code on the sample brief (`pnpm demo`); inside Confluence the popup uses Atlassian's UI Kit.*
+*A static mock-up: the score, advice and plan in it come from the app's real code run on the sample brief (`pnpm demo`, with a fixed launch date of Mar 15), but the layout is drawn in HTML. Inside Confluence the popup uses Atlassian's UI Kit.*
 
 ## Why
 
@@ -43,7 +43,7 @@ Brief Check finds each part under a heading ("Target audience", "KPIs", "Go-live
 
 Each channel brings its own steps with lead times in working days (print needs the longest: design 20 days out, proof at 15, order at 13). Brief Check adds a brief sign-off before the earliest step, a launch-day check and a results report a week after. If some steps would already be overdue, the plan says so and suggests moving the launch or cutting a channel.
 
-Tasks are created in one bulk call as the user (their Jira permissions apply), named "Campaign: step", labelled `brief-<page id>` so one link shows the whole plan, with the due date set and a link back to the brief. If a project hides the due date field, Brief Check retries without it and writes the date into the description.
+Tasks are created in one bulk call as the user (their Jira permissions apply), named "Campaign: step", labelled `brief-<page id>` so one link shows the whole plan, with the due date set and a link back to the brief. The brief gets a line at the bottom linking to the plan, so it works both ways. If a project hides the due date field, Brief Check retries without it and writes the date into the description.
 
 ## Rovo agent
 
@@ -51,8 +51,8 @@ Tasks are created in one bulk call as the user (their Jira permissions apply), n
 |---|---|
 | check-brief | Score, verdict, next step, and what was found for each part |
 | plan-launch | A preview of the dated plan. Creates nothing |
-| add-missing-sections | Appends headings and prompts for the missing parts. Never edits existing text |
-| create-launch-plan | Creates the tasks in a named Jira project after the user agrees, and refuses to repeat unless told to |
+| add-missing-sections | Writes answers the user approved under their headings (the agent drafts them from a short interview), adds headings and prompts for the other missing parts, and returns the score before and after. Never edits existing text |
+| create-launch-plan | Creates the tasks in a named Jira project after the user agrees, links the plan at the bottom of the brief, and refuses to repeat unless told to |
 
 ## Run it yourself
 
@@ -60,7 +60,7 @@ Requirements: Node 22 or 24, pnpm, the Forge CLI, an Atlassian developer site wi
 
 ```sh
 pnpm install
-pnpm check          # typecheck, manifest validation, 23 tests
+pnpm check          # typecheck, manifest validation, 32 tests
 pnpm demo           # score and plan the sample brief in the terminal
 forge register      # once, gives the app your own id
 forge deploy

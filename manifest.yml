@@ -21,7 +21,7 @@ modules:
         - Is this brief ready to hand to the team?
         - What is missing from this brief?
         - Plan the launch from this brief
-        - Add the missing sections to this page
+        - Help me fill in the weak parts of this brief
         - Create the launch tasks in Jira
       actions:
         - check-brief
@@ -61,10 +61,19 @@ modules:
       name: Add missing sections
       function: fn-add-sections
       actionVerb: UPDATE
-      description: Appends a heading and a one-line prompt to the brief page for each
-        part that is missing, so the owner can fill them in. Never changes
-        existing text.
+      description: Appends to the brief page. With answers, writes the answers the
+        user approved under their headings; for every other missing part it adds
+        a heading and a one-line prompt. Never changes existing text. Returns the
+        score before and after.
       inputs:
+        answers:
+          title: Approved answers
+          type: string
+          required: false
+          description: >-
+            Optional. One line per part, as "Label: answer", for example
+            "Audience: Past service customers within 10 miles". Only pass answers
+            the user has read and approved, in their words where possible.
         pageId:
           title: Page ID
           type: string

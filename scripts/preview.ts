@@ -51,6 +51,8 @@ const html = `<!doctype html>
   .row b { margin: 0 6px; }
   .row .pts { color: #626F86; }
   .row .note { color: #626F86; margin-top: 3px; line-height: 1.4; }
+  .row .found { margin-top: 3px; line-height: 1.4; }
+  .more { color: #44546F; font-weight: 600; font-size: 14px; padding: 8px 0 2px; }
   .task { display: grid; grid-template-columns: 92px 1fr; border-bottom: 1px solid #DCDFE4; padding: 5px 0; font-size: 13.5px; }
   .task span:first-child { color: #626F86; }
   .go { display: flex; gap: 8px; align-items: end; margin-top: 12px; font-size: 13px; }
@@ -69,11 +71,11 @@ const html = `<!doctype html>
     <div class="bar"><span style="width:${r.score}%"></span></div>
     <div class="msg">${esc(r.next ?? '')}</div>
     <h3>What the brief says</h3>
-    ${r.fields.map((f) => `<div class="row">${lozenge(f.state)}<b>${esc(f.label)}</b><span class="pts">${f.points}/${f.weight}</span>${f.note ? `<div class="note">${esc(f.note)}</div>` : ''}</div>`).join('\n    ')}
+    ${r.fields.map((f) => `<div class="row">${lozenge(f.state)}<b>${esc(f.label)}</b><span class="pts">${f.points}/${f.weight}</span>${f.value ? `<div class="found">${esc(f.value)}</div>` : ''}${f.note ? `<div class="note">${esc(f.note)}</div>` : ''}</div>`).join('\n    ')}
     <h3>Launch plan</h3>
     <div style="font-size:14px;margin-bottom:6px">Launch ${esc(fmt(plan.launchDate))}. ${esc(plan.summary)}</div>
-    ${plan.tasks.slice(0, 8).map((t) => `<div class="task"><span>${esc(fmt(t.due))}</span><span>${esc(t.summary)}</span></div>`).join('\n    ')}
-    <div class="task"><span></span><span style="color:#626F86">and ${plan.tasks.length - 8} more</span></div>
+    ${plan.tasks.slice(0, 6).map((t) => `<div class="task"><span>${esc(fmt(t.due))}</span><span>${esc(t.summary)}</span></div>`).join('\n    ')}
+    <div class="more">Show all ${plan.tasks.length} tasks</div>
     <div class="go"><div><label>Jira project key</label><div class="in">MKT</div></div><span class="btn">Create ${plan.tasks.length} Jira tasks</span></div>
   </div>
 </div>
