@@ -21,9 +21,9 @@ modules:
   rovo:agent:
     - key: brief-check-agent
       name: Brief Check
-      description: Reads a campaign or launch brief in Confluence, tells the team
-        what is missing before work starts, adds the missing sections, and turns
-        the brief into dated Jira tasks counted back from the launch date.
+      description: Reads a campaign or launch brief in Confluence, tells the team what
+        is missing before work starts, adds the missing sections, and turns the
+        brief into dated Jira tasks counted back from the launch date.
       prompt: resource:agent-prompt;prompt.txt
       conversationStarters:
         - Is this brief ready to hand to the team?
@@ -93,8 +93,8 @@ modules:
       actionVerb: UPDATE
       description: Appends to the brief page. With answers, writes the answers the
         user approved under their headings; for every other missing part it adds
-        a heading and a one-line prompt. Never changes existing text. Returns the
-        score before and after.
+        a heading and a one-line prompt. Never changes existing text. Returns
+        the score before and after.
       inputs:
         answers:
           title: Approved answers
@@ -102,8 +102,9 @@ modules:
           required: false
           description: >-
             Optional. One line per part, as "Label: answer", for example
-            "Audience: Past service customers within 10 miles". Only pass answers
-            the user has read and approved, in their words where possible.
+            "Audience: Past service customers within 10 miles". Only pass
+            answers the user has read and approved, in their words where
+            possible.
         pageId:
           title: Page ID
           type: string
@@ -133,16 +134,16 @@ modules:
           title: Create again
           type: boolean
           required: false
-          description: Only true if the user has been told a plan already exists for
-            this brief and still wants a second set of tasks.
+          description: Only true if the user has been told a plan already exists for this
+            brief and still wants a second set of tasks.
     - key: check-plan-progress
       name: Check plan progress
       function: fn-check-progress
       actionVerb: GET
-      description: For a brief whose launch plan was created in Jira, reads the
-        plan's tasks back and says whether the launch is on track, at risk or
-        behind, with overdue tasks, their owners, and what is due in the next
-        three working days.
+      description: For a brief whose launch plan was created in Jira, reads the plan's
+        tasks back and says whether the launch is on track, at risk or behind,
+        with overdue tasks, their owners, and what is due in the next three
+        working days.
       inputs:
         pageId:
           title: Page ID
@@ -191,4 +192,4 @@ app:
       required: true
     jira:
       required: false
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/31c850fb-27db-4977-abef-6efe81fb35dc
