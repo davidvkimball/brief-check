@@ -20,6 +20,7 @@ let blogs: Map<string, Page>;
 let issues: { key: string; fields: any }[];
 let hideDueDate: boolean;
 let conflict: boolean;
+let duringBulk: (() => void) | undefined;
 let nextId: number;
 
 const g = globalThis as Record<string, unknown>;
@@ -63,6 +64,7 @@ g.__fake = {
     if (path === '/rest/api/3/project/MKT') return { status: 200, body: { key: 'MKT', name: 'Marketing', issueTypes: [{ id: '10', name: 'Epic' }, { id: '11', name: 'Task' }, { id: '12', name: 'Subtask', subtask: true }] } };
     if (path.startsWith('/rest/api/3/project/')) return { status: 404, body: {} };
     if (path === '/rest/api/3/issue/bulk' && init?.method === 'POST') {
+      duringBulk?.();
       const updates = JSON.parse(init.body!).issueUpdates as { fields: any }[];
       const made: { key: string }[] = [];
       const errors: any[] = [];
@@ -116,6 +118,7 @@ beforeEach(() => {
   issues = [];
   hideDueDate = false;
   conflict = false;
+  duringBulk = undefined;
   nextId = 300;
   (globalThis as any).__kvs.clear();
 });
@@ -263,7 +266,7 @@ test('Rovo: approved answers are written under their headings and raise the scor
 });
 
 test('space lead times: saved per space, used by the plan, validated', async () => {
-  const sctx = { extension: { space: { id: '5', key: 'MKT' } } };
+  const sctx = { moduleKey: 'brief-check-space-settings', extension: { space: { id: '5', key: 'MKT' } } };
   const get = await be.handler({ call: { functionKey: 'getLeads' }, context: sctx });
   assert.equal(get.channels.find((c: any) => c.id === 'print').days, 20);
   const before = (await call('check')).plan.tasks[0].due;
@@ -273,4 +276,21 @@ test('space lead times: saved per space, used by the plan, validated', async () 
   assert.ok(after < before, 'print starts earlier, so the sign-off moves earlier');
   assert.equal((await be.handler({ call: { functionKey: 'getLeads' }, context: sctx })).channels.find((c: any) => c.id === 'print').days, 30);
   assert.match((await be.handler({ call: { functionKey: 'getLeads' }, context: {} })).error, /from a space/);
+});
+
+test('the plan link is added even if someone saved the brief while the tasks were being created', async () => {
+  duringBulk = () => {
+    const p = pages.get('100')!;
+    p.body += '<p>Edited by Sam.</p>';
+    p.version++;
+  };
+  const r = await call('createPlan', { projectKey: 'MKT' });
+  assert.equal(r.linkedOnPage, true);
+  assert.match(pages.get('100')!.body, /Edited by Sam\.<\/p><hr \/><p><em>Brief Check plan:/);
+});
+
+test('space lead times can only be saved from the space settings page', async () => {
+  const bctx = { extension: { space: { id: '5', key: 'MKT' }, content: { id: '100' } } };
+  assert.match((await be.handler({ call: { functionKey: 'saveLeads', payload: { leads: { print: '30' } } }, context: bctx })).error, /Space settings/);
+  assert.equal((await be.handler({ call: { functionKey: 'getLeads' }, context: bctx })).channels.find((c: any) => c.id === 'print').days, 20);
 });

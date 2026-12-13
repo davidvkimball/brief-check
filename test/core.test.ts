@@ -166,6 +166,15 @@ test('a goal needs a target, not just a date, quarter or year', () => {
   assert.equal(goal('Busy calendar by May 31, 2027'), 'weak');
   assert.equal(goal('Fill the calendar before 3/15'), 'weak');
   assert.equal(goal('FY27 brand refresh'), 'weak');
+  // Counts that only look like years or months are still targets.
+  assert.equal(goal('Sell 2000 tickets by June 1'), 'good');
+  assert.equal(goal('50 marketing qualified leads'), 'good');
+  assert.equal(goal('25 decision makers at the expo'), 'good');
+  assert.equal(goal('5k visits'), 'good');
+  assert.equal(goal('$2,000 in sales'), 'good');
+  assert.equal(goal('Busy March 2027'), 'weak');
+  assert.equal(goal('Spring push Q2 2027'), 'weak');
+  assert.equal(goal('Brand refresh 2027'), 'weak');
 });
 
 test('lead times: validation and stretched steps keep their order', () => {

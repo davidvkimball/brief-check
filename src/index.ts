@@ -66,7 +66,8 @@ async function createPlan(pageId: string, projectKeyInput: string, accountId: st
   // Link back from the brief to the plan. A failure here (no edit rights, a save clash) does not undo the tasks.
   let linkedOnPage = true;
   try {
-    await appendToPage(page, planNote(record.keys.length, projectKey, record.link, today), 'Brief Check linked the launch plan');
+    // Read the page again: creating the tasks takes a while and someone may have saved since, so the first read's version would clash.
+    await appendToPage(await getPage(page.id), planNote(record.keys.length, projectKey, record.link, today), 'Brief Check linked the launch plan');
   } catch {
     linkedOnPage = false;
   }
@@ -134,6 +135,8 @@ resolver.define('createPlan', async ({ context, payload }) => {
 
 // ---- Space settings: lead times per channel ----
 
+const SETTINGS_MODULE = 'brief-check-space-settings';
+
 function spaceIdFrom(context: any): string | undefined {
   const id = context?.extension?.space?.id;
   return id ? String(id) : undefined;
@@ -149,7 +152,8 @@ resolver.define('getLeads', async ({ context }) => {
 resolver.define('saveLeads', async ({ context, payload }) => {
   const spaceId = spaceIdFrom(context);
   if (!spaceId) return { error: 'Open Brief Check settings from a space.' };
-  // Confluence shows space settings only to space admins; the values only shape suggested due dates.
+  // Confluence shows space settings only to space admins. The byline popup shares this resolver, so only the settings page may save.
+  if ((context as any)?.moduleKey !== SETTINGS_MODULE) return { error: 'Change lead times from Space settings.' };
   const { leads, error } = validateLeads((payload as { leads?: Record<string, unknown> }).leads ?? {});
   if (error) return { error };
   await kvs.set(leadsKey(spaceId), leads);

@@ -237,14 +237,19 @@ export function detectChannels(text: string): Channel[] {
 const PLACEHOLDER = /^(tbd|tba|tbc|to be (decided|determined|confirmed)|n\/?a|\?+|-+|todo|xxx|\.\.\.|coming soon|later)\.?$/i;
 const VAGUE_AUDIENCE = /\b(everyone|everybody|anyone|all customers|general public|the public|all ages|people)\b/i;
 const hasNumber = (s: string) => /\d/.test(s);
-/** A target you can count: a number that is not just a quarter, a fiscal year or a year ("Q2 push" and "2027 refresh" are not targets). */
+const YEAR =
+  /(^\s*|\b(?:in|by|of|before|until|till|through|during|since|end|early|late|mid|fiscal|fy|q[1-4]|h[12]|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+|[,'’]\s*)(?:19|20)\d{2}\b|\s(?:19|20)\d{2}\s*[.!]?\s*$/gi;
+/** A target you can count:a number that is not just a quarter, a fiscal year or a year ("Q2 push" and "2027 refresh" are not targets). */
 const hasTarget = (s: string) =>
   /\d/.test(
     s
       .replace(/\b(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t|tember)?|oct(ober)?|nov(ember)?|dec(ember)?)\.?\s+\d{1,2}(st|nd|rd|th)?\b/gi, '')
-      .replace(/\b\d{1,2}(st|nd|rd|th)?\s+(of\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/gi, '')
+      // Whole month names only: "50 marketing leads" and "25 decision makers" are targets.
+      .replace(/\b\d{1,2}(st|nd|rd|th)?\s+(of\s+)?(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t|tember)?|oct(ober)?|nov(ember)?|dec(ember)?)\.?(?![a-z])/gi, '')
       .replace(/\b\d{1,2}\/\d{1,2}(\/\d{2,4})?\b|\b\d{4}-\d{2}-\d{2}\b/g, '')
-      .replace(/\b(q[1-4]|fy\s?\d{2,4}|h[12]|(19|20)\d{2})\b/gi, ''),
+      // A year only where a year reads as one ("by 2027", "March 2027", "Q2 2027", "2027 refresh"), so "Sell 2000 tickets" keeps its count.
+      .replace(YEAR, '$1')
+      .replace(/\b(q[1-4]|fy\s?\d{2,4}|h[12])\b/gi, ''),
   );
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
 const clip = (s: string, n = 160) => (s.length > n ? `${s.slice(0, n - 3).trimEnd()}...` : s);
