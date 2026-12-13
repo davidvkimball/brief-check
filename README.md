@@ -71,7 +71,7 @@ Requirements: Node 22 or 24, pnpm, the Forge CLI, an Atlassian developer site wi
 
 ```sh
 pnpm install
-pnpm check          # typecheck, manifest validation, 41 tests
+pnpm check          # typecheck, manifest validation, 42 tests
 pnpm demo           # score and plan the sample brief in the terminal
 forge register      # once, gives the app your own id
 forge deploy
