@@ -53,12 +53,12 @@ Tasks are created in one bulk call as the user (their Jira permissions apply), n
 |---|---|
 | check-brief | Score, verdict, next step, and what was found for each part |
 | plan-launch | A preview of the dated plan. Creates nothing |
-| add-missing-sections | Writes answers the user approved under their headings (the agent drafts them from a short interview), adds headings and prompts for the other missing parts, and returns the score before and after. Never edits existing text |
+| add-missing-sections | Writes answers the user approved as sections at the end of the page (the agent drafts them from a short interview; the newest section for a part is the one that counts), adds headings and prompts for the other missing parts, and returns the score before and after. Never edits existing text |
 | create-launch-plan | Creates the tasks in a named Jira project after the user agrees, links the plan at the bottom of the brief, and refuses to repeat unless told to |
 
 ## Use it from Claude, Cursor or any MCP client
 
-The same four tools are exposed through Atlassian's Rovo MCP server (`rovo:mcp` module, server name **Brief Check**), so an agent outside Atlassian can check a brief, interview the owner and create the plan. Paste a page URL or ID; tools that change anything still need the user's go-ahead. `skills/brief-check/SKILL.md` is an open skill file you can add to a third-party agent so it uses the tools in the right order; the app also ships it as a `rovo:skill`.
+The same four tools are exposed through Atlassian's Rovo MCP server (`rovo:mcp` module, server name **Brief Check**), so an agent outside Atlassian can check a brief, interview the owner and create the plan. Paste a page URL or ID; tools that change anything still need the user's go-ahead. To try it: connect your MCP client to Atlassian's Rovo MCP server for your site (Atlassian's Rovo MCP documentation has the URL and the sign-in steps), check that the Brief Check tools appear in the tool list, then ask something like "Is the brief at <page URL> ready? Help me fix the weak parts." `skills/brief-check/SKILL.md` is an open skill file you can add to a third-party agent so it uses the tools in the right order; the app also ships it as a `rovo:skill`.
 
 ## Run it yourself
 
@@ -66,7 +66,7 @@ Requirements: Node 22 or 24, pnpm, the Forge CLI, an Atlassian developer site wi
 
 ```sh
 pnpm install
-pnpm check          # typecheck, manifest validation, 38 tests
+pnpm check          # typecheck, manifest validation, 39 tests
 pnpm demo           # score and plan the sample brief in the terminal
 forge register      # once, gives the app your own id
 forge deploy
@@ -84,7 +84,7 @@ forge install --product jira --site <your-site>.atlassian.net
 - `skills/brief-check/SKILL.md`: the skill for Rovo and third-party agents.
 - `test/`: unit tests for scoring, dates and plans, plus an integration test that bundles the real backend with esbuild and runs every resolver and action against in-memory Confluence and Jira.
 
-Runs on Atlassian: no outside servers, no AI keys, no data leaves the site.
+Runs on Atlassian: no outside servers and no AI keys. Nothing leaves Atlassian unless you connect your own MCP client.
 
 ## License
 

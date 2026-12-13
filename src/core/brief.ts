@@ -149,7 +149,8 @@ export function extractSections(lines: string[]): Partial<Record<FieldKey, strin
     if (line.startsWith('# ')) {
       current = fieldForLabel(line.slice(2));
       // An empty heading still counts as "present", so nothing adds it twice.
-      if (current) out[current] = out[current] ?? '';
+      // A later heading for a part already written replaces it: approved answers are appended at the end and should win.
+      if (current) out[current] = '';
       continue;
     }
     const row = line.split(/ \|(?: |$)/);

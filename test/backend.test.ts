@@ -302,3 +302,14 @@ test('MCP clients can pass a page URL instead of an ID', async () => {
   }
   assert.match((await be.actionCheckBrief({ pageId: 'https://example.com/nothing' })).error, /page ID/);
 });
+
+test('approved answers for parts already in the brief replace the weak values', async () => {
+  const r = await be.actionAddSections({ pageId: '100', answers: 'Audience: Past service customers within 10 miles\nBudget: $300 for flyers and boosted posts\nGoal: 40 tune-up bookings in the first two weeks' });
+  assert.deepEqual(r.answered, ['Audience', 'Budget', 'Goal']);
+  const check = await call('check');
+  const by = Object.fromEntries(check.report.fields.map((f: any) => [f.key, [f.state, f.value]]));
+  assert.deepEqual(by.audience, ['good', 'Past service customers within 10 miles']);
+  assert.equal(by.budget[0], 'good');
+  assert.equal(by.goal[0], 'good');
+  assert.equal(check.report.verdict, 'ready');
+});
