@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { detectChannels, extractSections, fieldForLabel, outlineFor, parseDate, scoreBrief, storageToLines } from '../src/core/brief.ts';
 import { addWorkingDays, buildPlan, campaignName, DEFAULT_LEADS, stepsFor, validateLeads, workingDaysBetween } from '../src/core/plan.ts';
 import { sampleBrief } from '../src/core/sample.ts';
+import { channelOf, planProgress } from '../src/core/progress.ts';
 
 const today = '2026-12-14'; // a Monday
 
@@ -189,4 +190,20 @@ test('lead times: validation and stretched steps keep their order', () => {
   const p = buildPlan('2027-03-15', ['print'], today, { print: 30 });
   assert.equal(p.tasks[0].summary, 'Sign off the brief');
   assert.equal(p.tasks[0].due, addWorkingDays('2027-03-15', -32));
+});
+
+test('slip check: on track, at risk, behind, done', () => {
+  const t = (key: string, due: string, done = false, summary = `X: step (Print)`) => ({ key, summary, due, done, status: done ? 'Done' : 'To Do' });
+  assert.equal(channelOf('Spring promo: Design the print piece (Print)'), 'Print');
+  const ok = planProgress([t('M-1', '2026-12-10', true), t('M-2', '2026-12-16'), t('M-3', '2027-01-20')], today, '2027-02-01');
+  assert.equal(ok.state, 'on-track');
+  assert.equal(ok.dueSoon.length, 1);
+  assert.match(ok.summary, /1 of 3 done, nothing overdue\. 1 due in the next three working days\./);
+  const risk = planProgress([t('M-1', '2026-12-10'), t('M-2', '2027-01-20')], today, '2027-02-01');
+  assert.equal(risk.state, 'at-risk');
+  assert.match(risk.summary, /1 of 2 open tasks are overdue \(Print\)\. The first is M-1, due 2026-12-10, unassigned\./);
+  assert.equal(planProgress([t('A', '2026-12-01'), t('B', '2026-12-02'), t('C', '2026-12-03')], today).state, 'behind');
+  assert.equal(planProgress([t('A', '2027-01-01')], today, '2026-12-01').state, 'behind', 'launch date passed with work open');
+  assert.equal(planProgress([t('A', '2026-12-01', true)], today).state, 'done');
+  assert.match(planProgress([], today).summary, /no tasks in Jira/);
 });

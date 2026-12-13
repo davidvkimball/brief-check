@@ -30,12 +30,14 @@ modules:
         - What is missing from this brief?
         - Plan the launch from this brief
         - Help me fill in the weak parts of this brief
+        - Are we on track for the launch?
         - Create the launch tasks in Jira
       actions:
         - check-brief
         - plan-launch
         - add-missing-sections
         - create-launch-plan
+        - check-plan-progress
   rovo:mcp:
     - key: brief-check-mcp
       name: Brief Check
@@ -44,6 +46,7 @@ modules:
         - plan-launch
         - add-missing-sections
         - create-launch-plan
+        - check-plan-progress
   rovo:skill:
     - key: brief-check-skill
       source:
@@ -54,6 +57,7 @@ modules:
           - plan-launch
           - add-missing-sections
           - create-launch-plan
+          - check-plan-progress
   action:
     - key: check-brief
       name: Check brief
@@ -131,6 +135,21 @@ modules:
           required: false
           description: Only true if the user has been told a plan already exists for
             this brief and still wants a second set of tasks.
+    - key: check-plan-progress
+      name: Check plan progress
+      function: fn-check-progress
+      actionVerb: GET
+      description: For a brief whose launch plan was created in Jira, reads the
+        plan's tasks back and says whether the launch is on track, at risk or
+        behind, with overdue tasks, their owners, and what is due in the next
+        three working days.
+      inputs:
+        pageId:
+          title: Page ID
+          type: string
+          required: false
+          description: The Confluence page ID or the page's URL. Leave empty to use the
+            page the user is looking at.
   function:
     - key: resolver
       handler: index.handler
@@ -144,6 +163,8 @@ modules:
       handler: index.actionAddSections
     - key: fn-create-plan
       handler: index.actionCreatePlan
+    - key: fn-check-progress
+      handler: index.actionCheckProgress
 resources:
   - key: main
     path: src/frontend/index.tsx

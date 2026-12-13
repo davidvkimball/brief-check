@@ -150,3 +150,19 @@ export async function createTasks(project: JiraProject, tasks: PlanTask[], label
 export function jqlLink(site: string, label: string): string {
   return site ? `${site}/issues/?jql=${encodeURIComponent(`labels = "${label}" ORDER BY duedate ASC`)}` : '';
 }
+
+/** The plan's tasks, by label, with status and due date. Uses the enhanced JQL search. */
+export async function getPlanIssues(label: string): Promise<{ key: string; summary: string; due?: string; done: boolean; status: string; assignee?: string }[]> {
+  const jql = `labels = "${label}" ORDER BY duedate ASC`;
+  const res = await api.asUser().requestJira(route`/rest/api/3/search/jql?jql=${jql}&fields=summary,status,duedate,assignee&maxResults=100`, { headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error(`Jira did not return the plan's tasks (${res.status}).`);
+  const out = (await res.json()) as { issues?: { key: string; fields: { summary?: string; duedate?: string | null; status?: { name?: string; statusCategory?: { key?: string } }; assignee?: { displayName?: string } | null } }[] };
+  return (out.issues ?? []).map((i) => ({
+    key: i.key,
+    summary: i.fields.summary ?? '',
+    ...(i.fields.duedate ? { due: i.fields.duedate } : {}),
+    done: i.fields.status?.statusCategory?.key === 'done',
+    status: i.fields.status?.name ?? '',
+    ...(i.fields.assignee?.displayName ? { assignee: i.fields.assignee.displayName } : {}),
+  }));
+}

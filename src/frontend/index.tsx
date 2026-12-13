@@ -3,6 +3,7 @@ import ForgeReconciler, { Box, Button, Heading, Inline, Label, Link, Lozenge, Pr
 import { invoke } from '@forge/bridge';
 import type { BriefReport, FieldResult } from '../core/brief';
 import type { LaunchPlan } from '../core/plan';
+import type { Progress } from '../core/progress';
 
 interface Saved {
   projectKey: string;
@@ -17,6 +18,8 @@ interface CheckResult {
   report?: BriefReport;
   plan?: LaunchPlan;
   saved?: Saved;
+  progress?: Progress;
+  progressError?: string;
   lastProject?: string;
   error?: string;
 }
@@ -102,7 +105,7 @@ function App() {
   }
   if (data.error || !data.report) return <SectionMessage appearance="error" title="Brief Check could not read this page"><Text>{data.error ?? 'Unknown problem.'}</Text></SectionMessage>;
 
-  const { report, plan, saved } = data;
+  const { report, plan, saved, progress, progressError } = data;
   const missingHeadings = report.fields.filter((f) => !f.present).length;
   // Nearly empty and still missing headings. Once the sections are added, the field list takes over.
   const empty = report.wordCount < 15 && missingHeadings > 0;
@@ -190,6 +193,15 @@ function App() {
             {plan.tasks.length > 6 && (
               <Button appearance="subtle" onClick={() => setShowAll(!showAll)}>{showAll ? 'Show fewer' : `Show all ${plan.tasks.length} tasks`}</Button>
             )}
+            {progress && (
+              <SectionMessage appearance={progress.state === 'behind' ? 'error' : progress.state === 'at-risk' ? 'warning' : 'success'} title={`In Jira: ${progress.stateLabel}`}>
+                <Text>{progress.summary}</Text>
+                {progress.overdue.slice(0, 3).map((i) => (
+                  <Text key={i.key}>{`${i.key} ${i.summary}, due ${fmt(i.due!)}, ${i.assignee ?? 'unassigned'}`}</Text>
+                ))}
+              </SectionMessage>
+            )}
+            {progressError && <Text color="color.text.subtle">{`Could not check the plan in Jira: ${progressError}`}</Text>}
             {saved && (
               <SectionMessage appearance="information">
                 <Text>{`Plan created ${fmt(saved.createdAt)}: ${saved.keys.length} tasks in ${saved.projectKey} (${saved.keys[0]} to ${saved.keys.at(-1)}).`}</Text>

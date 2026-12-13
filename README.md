@@ -12,7 +12,7 @@ Built for Codegeist 2026, Apps for Business Teams.
 2. Open any Confluence page. Under the title, in the byline, you will see **Brief Check** (pages that already look like a brief show their score instead, like **Brief 71/100**). Click it.
 3. Click **Create a sample brief** (at the bottom of the popup, or in the middle on an empty page). A new child page appears with a half-finished spring promotion brief for a bike shop. Open it.
 4. Its byline now reads **Brief 71/100**. Click it: the goal has no number, the audience is "Everyone", the budget says "TBD", and the success metric has no target. The plan below has 13 tasks for email, social and print (click **Show all 13 tasks**), each with a working-day due date counted back from the launch six weeks out.
-5. Type a Jira project key (any project you can create issues in) and click **Create 13 Jira tasks**. Click **See them in Jira** for the list, sorted by due date. Reload the brief: a line at the bottom links to the plan. Click the button again and Brief Check asks before making a second set.
+5. Type a Jira project key (any project you can create issues in) and click **Create 13 Jira tasks**. Click **See them in Jira** for the list, sorted by due date. Reload the brief: a line at the bottom links to the plan, and the popup now shows **In Jira: On track**. Move one task's due date into the past in Jira and open the popup again: **At risk**, with the task and its owner. Click the button again and Brief Check asks before making a second set.
 6. Open Rovo chat on the sample page, pick the **Brief Check** agent, and ask "Help me fill in the weak parts of this brief". It asks you one question per part, drafts the answers, and writes them into the page only after you approve, then tells you the score before and after. "Plan the launch from this brief" previews the tasks; it creates them only after you name the project and agree.
 7. On an empty page, click **Add the sections**. Brief Check appends a heading and a one-line prompt for each of the eight parts. The prompts never count toward the score, so the page stays at 0 until someone writes real answers.
 
@@ -47,6 +47,10 @@ Teams work at different speeds, so a space admin can change when each channel's 
 
 Tasks are created in one bulk call as the user (their Jira permissions apply), named "Campaign: step", labelled `brief-<page id>` so one link shows the whole plan, with the due date set and a link back to the brief. The brief gets a line at the bottom linking to the plan, so it works both ways. If a project hides the due date field, Brief Check retries without it and writes the date into the description.
 
+## Is the launch on track?
+
+Once the plan exists, the popup reads its tasks back from Jira every time it opens: **On track**, **At risk** (something is overdue) or **Behind** (three or more overdue, or the launch date has passed with work open), with the first overdue tasks, their owners, and the channel they belong to. Ask the agent "Are we on track for the launch?" for the same answer in chat.
+
 ## Rovo agent
 
 | Action | What it does |
@@ -55,10 +59,11 @@ Tasks are created in one bulk call as the user (their Jira permissions apply), n
 | plan-launch | A preview of the dated plan. Creates nothing |
 | add-missing-sections | Writes answers the user approved as sections at the end of the page (the agent drafts them from a short interview; the newest section for a part is the one that counts), adds headings and prompts for the other missing parts, and returns the score before and after. Never edits existing text |
 | create-launch-plan | Creates the tasks in a named Jira project after the user agrees, links the plan at the bottom of the brief, and refuses to repeat unless told to |
+| check-plan-progress | Reads the plan's tasks back from Jira: on track, at risk or behind, with overdue tasks, owners and what is due in the next three working days |
 
 ## Use it from Claude, Cursor or any MCP client
 
-The same four tools are exposed through Atlassian's Rovo MCP server (`rovo:mcp` module, server name **Brief Check**), so an agent outside Atlassian can check a brief, interview the owner and create the plan. Paste a page URL or ID; tools that change anything still need the user's go-ahead. To try it: connect your MCP client to Atlassian's Rovo MCP server for your site (Atlassian's Rovo MCP documentation has the URL and the sign-in steps), check that the Brief Check tools appear in the tool list, then ask something like "Is the brief at <page URL> ready? Help me fix the weak parts." `skills/brief-check/SKILL.md` is an open skill file you can add to a third-party agent so it uses the tools in the right order; the app also ships it as a `rovo:skill`.
+The same five tools are exposed through Atlassian's Rovo MCP server (`rovo:mcp` module, server name **Brief Check**), so an agent outside Atlassian can check a brief, interview the owner and create the plan. Paste a page URL or ID; tools that change anything still need the user's go-ahead. To try it: connect your MCP client to Atlassian's Rovo MCP server for your site (Atlassian's Rovo MCP documentation has the URL and the sign-in steps), check that the Brief Check tools appear in the tool list, then ask something like "Is the brief at <page URL> ready? Help me fix the weak parts." `skills/brief-check/SKILL.md` is an open skill file you can add to a third-party agent so it uses the tools in the right order; the app also ships it as a `rovo:skill`.
 
 ## Run it yourself
 
@@ -66,7 +71,7 @@ Requirements: Node 22 or 24, pnpm, the Forge CLI, an Atlassian developer site wi
 
 ```sh
 pnpm install
-pnpm check          # typecheck, manifest validation, 39 tests
+pnpm check          # typecheck, manifest validation, 41 tests
 pnpm demo           # score and plan the sample brief in the terminal
 forge register      # once, gives the app your own id
 forge deploy

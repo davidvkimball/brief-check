@@ -3,7 +3,8 @@ import { kvs } from '@forge/kvs';
 import { answersFor, outlineFor, planNote, scoreBrief, type BriefReport } from './core/brief';
 import { buildPlan, campaignName, CHANNELS, CHANNEL_NAMES, DEFAULT_LEADS, validateLeads, type LaunchPlan, type LeadTimes } from './core/plan';
 import { SAMPLE_TITLE, sampleBrief } from './core/sample';
-import { appendToPage, createPage, createTasks, getPage, getProject, jqlLink, type BriefPage } from './atlassian';
+import { appendToPage, createPage, createTasks, getPage, getPlanIssues, getProject, jqlLink, type BriefPage } from './atlassian';
+import { planProgress } from './core/progress';
 
 interface SavedPlan {
   projectKey: string;
@@ -36,7 +37,17 @@ async function analyse(page: BriefPage, timeZone?: string, accountId?: string) {
   const plan = report.launchDate ? buildPlan(report.launchDate, report.channels, today, await leadsFor(page.spaceId)) : undefined;
   const saved = (await kvs.get(planKey(page.id))) as SavedPlan | undefined;
   const lastProject = (await kvs.get(projectKeyFor(accountId))) as string | undefined;
-  return { page: { id: page.id, title: page.title, url: page.url }, report, ...(plan ? { plan } : {}), ...(saved ? { saved } : {}), ...(lastProject ? { lastProject } : {}), today };
+  // Slip check: once a plan exists, read its tasks back from Jira.
+  let progress;
+  let progressError: string | undefined;
+  if (saved) {
+    try {
+      progress = planProgress(await getPlanIssues(saved.label), today, report.launchDate ?? saved.launchDate);
+    } catch (e) {
+      progressError = e instanceof Error ? e.message : 'Jira did not answer.';
+    }
+  }
+  return { page: { id: page.id, title: page.title, url: page.url }, report, ...(plan ? { plan } : {}), ...(saved ? { saved } : {}), ...(progress ? { progress } : {}), ...(progressError ? { progressError } : {}), ...(lastProject ? { lastProject } : {}), today };
 }
 
 /**
@@ -254,6 +265,24 @@ export async function actionAddSections(payload: any) {
     const label = (k: string) => report.fields.find((f) => f.key === k)!.label;
     const after = scoreBrief(page.storage + xhtml, todayIso());
     return { answered: answers.fields.map(label), added: missing.map(label), scoreBefore: report.score, scoreAfter: after.score };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function actionCheckProgress(payload: any) {
+  const id = pageIdFrom(undefined, payload);
+  if (!id) return { error: 'Open a Confluence page with a brief, or give me its page ID.' };
+  try {
+    const page = await getPage(id);
+    const saved = (await kvs.get(planKey(page.id))) as SavedPlan | undefined;
+    if (!saved) return { error: 'No launch plan has been created from this brief yet. Offer plan-launch.' };
+    const today = todayIso();
+    const report = scoreBrief(page.storage, today);
+    const launchDate = report.launchDate ?? saved.launchDate;
+    const p = planProgress(await getPlanIssues(saved.label), today, launchDate);
+    const brief = (i: { key: string; summary: string; due?: string; status: string; assignee?: string }) => ({ key: i.key, task: i.summary, ...(i.due ? { due: i.due } : {}), status: i.status, owner: i.assignee ?? 'unassigned' });
+    return { page: { title: page.title, url: page.url }, launchDate, project: saved.projectKey, link: saved.link, state: p.stateLabel, summary: p.summary, done: p.done, total: p.total, overdue: p.overdue.map(brief), dueSoon: p.dueSoon.map(brief) };
   } catch (e) {
     return fail(e);
   }

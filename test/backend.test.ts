@@ -63,6 +63,11 @@ g.__fake = {
   jira: (path: string, init?: { method?: string; body?: string }) => {
     if (path === '/rest/api/3/project/MKT') return { status: 200, body: { key: 'MKT', name: 'Marketing', issueTypes: [{ id: '10', name: 'Epic' }, { id: '11', name: 'Task' }, { id: '12', name: 'Subtask', subtask: true }] } };
     if (path.startsWith('/rest/api/3/project/')) return { status: 404, body: {} };
+    if (path.startsWith('/rest/api/3/search/jql')) {
+      const label = /labels%20%3D%20%22([^%]+)%22|labels = "([^"]+)"/.exec(decodeURIComponent(path).replace(/\+/g, ' '));
+      const want = label ? label[1] ?? label[2] : '';
+      return { status: 200, body: { issues: issues.filter((i) => i.fields.labels?.includes(want)).map((i) => ({ key: i.key, fields: { summary: i.fields.summary, duedate: i.fields.duedate, status: i.fields.status ?? { name: 'To Do', statusCategory: { key: 'new' } }, assignee: i.fields.assignee ?? null } })) } };
+    }
     if (path === '/rest/api/3/issue/bulk' && init?.method === 'POST') {
       duringBulk?.();
       const updates = JSON.parse(init.body!).issueUpdates as { fields: any }[];
@@ -87,6 +92,7 @@ interface Backend {
   actionPlanLaunch: (p: unknown) => Promise<any>;
   actionCreatePlan: (p: unknown) => Promise<any>;
   actionAddSections: (p: unknown) => Promise<any>;
+  actionCheckProgress: (p: unknown) => Promise<any>;
 }
 let be: Backend;
 const ctx = (id = '100') => ({ extension: { content: { id } }, accountId: 'acc-1', timezone: 'America/Los_Angeles' });
@@ -312,4 +318,22 @@ test('approved answers for parts already in the brief replace the weak values', 
   assert.equal(by.budget[0], 'good');
   assert.equal(by.goal[0], 'good');
   assert.equal(check.report.verdict, 'ready');
+});
+
+test('slip check: the popup and the agent read the plan back from Jira', async () => {
+  await call('createPlan', { projectKey: 'MKT' });
+  let r = await call('check');
+  assert.equal(r.progress.total, 13);
+  assert.equal(r.progress.state, 'on-track');
+  // Make the first task overdue and finish the second.
+  issues[0].fields.duedate = '2020-01-01';
+  issues[1].fields.status = { name: 'Done', statusCategory: { key: 'done' } };
+  r = await call('check');
+  assert.equal(r.progress.state, 'at-risk');
+  assert.equal(r.progress.done, 1);
+  assert.equal(r.progress.overdue[0].key, 'MKT-1');
+  const a = await be.actionCheckProgress({ pageId: '100' });
+  assert.equal(a.state, 'At risk');
+  assert.equal(a.overdue[0].owner, 'unassigned');
+  assert.match((await be.actionCheckProgress({ pageId: '200' })).error, /No launch plan/);
 });
