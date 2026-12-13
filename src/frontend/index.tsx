@@ -103,7 +103,8 @@ function App() {
 
   const { report, plan, saved } = data;
   const missingHeadings = report.fields.filter((f) => !f.present).length;
-  const empty = report.wordCount < 15;
+  // Nearly empty and still missing headings. Once the sections are added, the field list takes over.
+  const empty = report.wordCount < 15 && missingHeadings > 0;
 
   return (
     <Stack space="space.200">

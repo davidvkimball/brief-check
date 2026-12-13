@@ -17,7 +17,7 @@ export interface FieldDef {
 
 export const FIELDS: FieldDef[] = [
   { key: 'goal', label: 'Goal', synonyms: ['goal', 'goals', 'objective', 'objectives', 'purpose', 'why', 'aim'], weight: 15, ask: 'What should this change for the business, with a number and a date? For example: 40 new bookings by May 31.' },
-  { key: 'audience', label: 'Audience', synonyms: ['audience', 'target audience', 'target', 'who', 'customers', 'customer', 'segment', 'persona', 'for whom'], weight: 15, ask: 'Who exactly is this for? Name one group you can reach, like past customers within 10 miles.' },
+  { key: 'audience', label: 'Audience', synonyms: ['audience', 'target audience', 'target', 'who', 'customers', 'customer', 'segment', 'persona', 'for whom', 'who it s for', 'who its for', 'who is it for', 'who for'], weight: 15, ask: 'Who exactly is this for? Name one group you can reach, like past customers within 10 miles.' },
   { key: 'message', label: 'Key message', synonyms: ['key message', 'message', 'offer', 'proposition', 'value proposition', 'big idea', 'headline', 'call to action', 'cta'], weight: 10, ask: 'The one thing they should remember, and what they should do next.' },
   { key: 'channels', label: 'Channels', synonyms: ['channels', 'channel', 'where', 'media', 'tactics', 'deliverables', 'placements'], weight: 15, ask: 'Where it runs: email, social, website, ads, print, event or text messages.' },
   { key: 'launch', label: 'Launch date', synonyms: ['launch date', 'launch', 'go live', 'go-live', 'live date', 'date', 'dates', 'timeline', 'deadline', 'when', 'timing'], weight: 15, ask: 'The day it goes out, as a date. Every task is planned back from it.' },
@@ -74,10 +74,27 @@ export function storageToLines(storage: string): string[] {
   // Mentions: keep a readable marker so "Owner" counts as filled.
   s = s.replace(/<ac:link[^>]*>\s*<ri:user[^>]*\/>\s*(?:<ac:[^>]*>[\s\S]*?<\/ac:[^>]*>)?\s*<\/ac:link>/gi, ' @person ');
   s = s.replace(/<ri:user[^>]*\/>/gi, ' @person ');
+  // Template instructions ("Type the goal here") are not answers.
+  s = s.replace(/<ac:placeholder[^>]*>[\s\S]*?<\/ac:placeholder>/gi, ' ');
+  // Task lists: drop ids and status, one task per line.
+  s = s.replace(/<ac:task-(id|uuid|status)[^>]*>[\s\S]*?<\/ac:task-\1>/gi, ' ');
+  s = s.replace(/<\/?ac:(task|task-list|task-body|layout|layout-section|layout-cell)\b[^>]*>/gi, '\n');
+  // Status lozenges: the title is the content ("TBD", "Approved").
+  s = s.replace(/<ac:structured-macro[^>]*ac:name="status"[^>]*>([\s\S]*?)<\/ac:structured-macro>/gi, (_m, inner: string) => {
+    const title = /<ac:parameter[^>]*ac:name="title"[^>]*>([\s\S]*?)<\/ac:parameter>/i.exec(inner);
+    return title ? ` ${title[1]} ` : ' ';
+  });
   // Drop macro parameters (they are settings, not content) but keep bodies.
   s = s.replace(/<ac:parameter[^>]*>[\s\S]*?<\/ac:parameter>/gi, ' ');
+  // Table rows become one line, "Label | Value". Cells often wrap their text in <p>.
+  s = s.replace(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi, (_m, inner: string) => {
+    const cells = [...inner.matchAll(/<t([hd])\b[^>]*>([\s\S]*?)<\/t\1>/gi)].map((c) => ({ th: c[1].toLowerCase() === 'h', text: c[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() }));
+    if (!cells.length) return '\n';
+    // A header row naming columns ("Channel | Date | Owner") is not a label and its value.
+    const header = cells.length >= 2 && cells.every((c) => c.th) && cells.filter((c) => fieldForLabel(c.text)).length >= 2;
+    return `\n${cells.map((c) => c.text).join(header ? ', ' : ' | ')}\n`;
+  });
   s = s.replace(/<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/gi, (_m, inner: string) => `\n# ${inner}\n`);
-  s = s.replace(/<\/t[hd]>\s*<t[hd][^>]*>/gi, ' | ');
   s = s.replace(/<\/?(tr|p|li|div|br|table|tbody|thead|ul|ol|blockquote|pre)[^>]*\/?>/gi, '\n');
   s = s.replace(/<[^>]+>/g, ' ');
   s = decodeEntities(s);
@@ -87,17 +104,23 @@ export function storageToLines(storage: string): string[] {
     .filter((l) => l && l !== '|' && l !== '#');
 }
 
+/** Short or common words that name a field only when they are the whole label: "Who" yes, "Who we are" no. */
+const WHOLE_LABEL_ONLY = new Set(['who', 'why', 'where', 'when', 'date', 'dates', 'launch', 'lead', 'target', 'aim', 'message', 'success', 'results', 'timing', 'cost', 'costs', 'contact', 'customer', 'customers', 'measure', 'spend']);
+/** Leading words that do not change what a label names: "Campaign launch", "Total cost". */
+const FILLER = /^(?:(?:the|our|key|main|primary|campaign|project|planned|proposed|total|estimated|target) )+/;
+
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 /** Which field a heading or label names, if any. Longest synonym wins so "launch date" beats "date". */
 export function fieldForLabel(label: string): FieldKey | undefined {
   const l = norm(label);
   if (!l || l.split(' ').length > 6) return undefined;
+  const core = l.replace(FILLER, '');
   let best: { key: FieldKey; len: number } | undefined;
   for (const f of FIELDS) {
     for (const syn of f.synonyms) {
       const s = norm(syn);
-      const hit = l === s || new RegExp(`(^| )${s}( |$)`).test(l);
+      const hit = l === s || core === s || (!WHOLE_LABEL_ONLY.has(s) && new RegExp(`(^| )${s}( |$)`).test(l));
       if (hit && (!best || s.length > best.len)) best = { key: f.key, len: s.length };
     }
   }
@@ -125,10 +148,12 @@ export function extractSections(lines: string[]): Partial<Record<FieldKey, strin
       if (current) out[current] = out[current] ?? '';
       continue;
     }
-    const row = line.split(' | ');
+    const row = line.split(/ \|(?: |$)/);
     if (row.length >= 2) {
       const k = fieldForLabel(row[0]);
       if (k) {
+        // An empty value cell still counts as "present".
+        out[k] = out[k] ?? '';
         add(k, row.slice(1).join(' '));
         continue;
       }
@@ -174,10 +199,11 @@ export function parseDate(text: string, today: string): string | undefined {
   const candidates: { at: number; date?: Date }[] = [];
   for (const m of t.matchAll(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g)) candidates.push({ at: m.index!, date: valid(+m[1], +m[2] - 1, +m[3]) });
   for (const m of t.matchAll(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/g)) candidates.push({ at: m.index!, date: withYear(+m[1] - 1, +m[2], m[3] ? +m[3] : undefined) });
-  const mon = '(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?';
-  for (const m of t.matchAll(new RegExp(`\\b${mon}\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?\\b`, 'g')))
+  // Whole month names or abbreviations only, so "marketing 2" or "may 5x" are not dates.
+  const mon = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\b\\.?';
+  for (const m of t.matchAll(new RegExp(`\\b${mon}\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?(?![a-z0-9])`, 'g')))
     candidates.push({ at: m.index!, date: withYear(MONTHS.indexOf(m[1].slice(0, 3)), +m[2], m[3] ? +m[3] : undefined) });
-  for (const m of t.matchAll(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${mon}(?:,?\\s+(\\d{4}))?\\b`, 'g')))
+  for (const m of t.matchAll(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${mon}(?:,?\\s+(\\d{4}))?(?![a-z0-9])`, 'g')))
     candidates.push({ at: m.index!, date: withYear(MONTHS.indexOf(m[2].slice(0, 3)), +m[1], m[3] ? +m[3] : undefined) });
   const first = candidates.filter((c) => c.date).sort((a, b) => a.at - b.at)[0];
   return first?.date ? isoDate(first.date) : undefined;
@@ -213,7 +239,7 @@ const clip = (s: string, n = 160) => (s.length > n ? `${s.slice(0, n - 3).trimEn
 function judge(key: FieldKey, value: string, today: string): { state: FieldState; note?: string } {
   const v = value.trim();
   if (!v) return { state: 'missing' };
-  if (PLACEHOLDER.test(v)) return { state: 'missing', note: `Marked "${v}". Fill it in before work starts.` };
+  if (PLACEHOLDER.test(v.replace(/^[[({<"'\s]+|[\])}>"'\s]+$/g, ''))) return { state: 'missing', note: `Marked "${v}". Fill it in before work starts.` };
   switch (key) {
     case 'goal':
       return hasNumber(v) ? { state: 'good' } : { state: 'weak', note: 'Add a number, so you can tell afterwards whether it worked.' };

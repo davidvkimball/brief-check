@@ -16,6 +16,7 @@ const inDays = (n: number) => new Date(Date.now() + n * day).toISOString().slice
 
 interface Page { id: string; title: string; spaceId: string; version: number; body: string; parentId?: string }
 let pages: Map<string, Page>;
+let blogs: Map<string, Page>;
 let issues: { key: string; fields: any }[];
 let hideDueDate: boolean;
 let conflict: boolean;
@@ -25,6 +26,17 @@ const g = globalThis as Record<string, unknown>;
 g.__fake = {
   calls: [] as string[],
   confluence: (path: string, init?: { method?: string; body?: string }) => {
+    const blog = /^\/wiki\/api\/v2\/blogposts\/(\d+)/.exec(path);
+    if (blog) {
+      const p = blogs.get(blog[1]);
+      if (!p) return { status: 404, body: {} };
+      if (init?.method === 'PUT') {
+        p.body = JSON.parse(init.body!).body.value;
+        p.version++;
+        return { status: 200, body: {} };
+      }
+      return { status: 200, body: { id: p.id, title: p.title, spaceId: p.spaceId, version: { number: p.version }, body: { storage: { value: p.body } }, _links: { base: 'https://acme.atlassian.net/wiki', webui: `/spaces/MKT/blog/${p.id}` } } };
+    }
     const one = /^\/wiki\/api\/v2\/pages\/(\d+)/.exec(path);
     if (one && (init?.method ?? 'GET') === 'GET') {
       const p = pages.get(one[1]);
@@ -100,6 +112,7 @@ beforeEach(() => {
     ['100', { id: '100', title: 'Spring promo', spaceId: '5', version: 3, body: sampleBrief(inDays(45)) }],
     ['200', { id: '200', title: 'Empty', spaceId: '5', version: 1, body: '' }],
   ]);
+  blogs = new Map([['400', { id: '400', title: 'Launch post', spaceId: '5', version: 1, body: '' }]]);
   issues = [];
   hideDueDate = false;
   conflict = false;
@@ -208,4 +221,15 @@ test('Rovo actions: check, plan, add sections, create', async () => {
   assert.match((await be.actionCreatePlan({ pageId: '100', projectKey: 'MKT' })).error, /already exists/);
   assert.equal((await be.actionCreatePlan({ pageId: '100', projectKey: 'MKT', createAgain: 'true' })).created.length, 13);
   assert.match((await be.actionCheckBrief({})).error, /page ID/);
+  assert.equal((await be.actionCheckBrief({ pageId: '', context: { confluence: { contentId: '100' } } })).page.title, 'Spring promo', 'empty pageId falls back to the open page');
+});
+
+test('blog posts work too: read, add sections, and a sample goes to the space root', async () => {
+  const r = await call('check', {}, '400');
+  assert.equal(r.page.title, 'Launch post');
+  assert.equal((await call('addSections', {}, '400')).added.length, 8);
+  assert.match(blogs.get('400')!.body, /<h2>Goal<\/h2>/);
+  const s = await call('createSample', {}, '400');
+  assert.ok(s.created);
+  assert.equal(pages.get('300')!.parentId, undefined);
 });

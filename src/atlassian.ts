@@ -5,6 +5,7 @@ import type { PlanTask } from './core/plan';
 
 export interface BriefPage {
   id: string;
+  kind: 'pages' | 'blogposts';
   title: string;
   spaceId: string;
   version: number;
@@ -18,23 +19,39 @@ function siteFrom(base?: string): string {
   return (base ?? '').replace(/\/wiki\/?$/, '');
 }
 
-export async function getPage(pageId: string, asApp = false): Promise<BriefPage> {
+async function fetchContent(kind: 'pages' | 'blogposts', id: string, asApp: boolean) {
   const client = asApp ? api.asApp() : api.asUser();
-  const res = await client.requestConfluence(route`/wiki/api/v2/pages/${pageId}?body-format=storage`, { headers: { Accept: 'application/json' } });
+  return kind === 'pages'
+    ? client.requestConfluence(route`/wiki/api/v2/pages/${id}?body-format=storage`, { headers: { Accept: 'application/json' } })
+    : client.requestConfluence(route`/wiki/api/v2/blogposts/${id}?body-format=storage`, { headers: { Accept: 'application/json' } });
+}
+
+/** Read a page, or a blog post (the byline shows on both). */
+export async function getPage(pageId: string, asApp = false): Promise<BriefPage> {
+  let kind: 'pages' | 'blogposts' = 'pages';
+  let res = await fetchContent(kind, pageId, asApp);
+  if (res.status === 404) {
+    kind = 'blogposts';
+    res = await fetchContent(kind, pageId, asApp);
+  }
   if (res.status === 404 || res.status === 403) throw new Error('This page could not be read. It may be a draft, deleted, or restricted.');
   if (!res.ok) throw new Error(`Confluence did not return the page (${res.status}).`);
   const p = (await res.json()) as { id: string; title: string; spaceId: string; version?: { number: number }; body?: { storage?: { value?: string } }; _links?: { base?: string; webui?: string } };
   const base = p._links?.base ?? '';
-  return { id: p.id, title: p.title, spaceId: p.spaceId, version: p.version?.number ?? 1, storage: p.body?.storage?.value ?? '', url: p._links?.webui ? `${base}${p._links.webui}` : '', site: siteFrom(base) };
+  return { id: p.id, kind, title: p.title, spaceId: p.spaceId, version: p.version?.number ?? 1, storage: p.body?.storage?.value ?? '', url: p._links?.webui ? `${base}${p._links.webui}` : '', site: siteFrom(base) };
 }
 
 /** Append storage XHTML to a page as the user. A version clash means someone saved in between: say so instead of overwriting. */
 export async function appendToPage(page: BriefPage, xhtml: string, message: string): Promise<void> {
-  const res = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${page.id}`, {
+  const init = {
     method: 'PUT',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify({ id: page.id, status: 'current', title: page.title, body: { representation: 'storage', value: page.storage + xhtml }, version: { number: page.version + 1, message } }),
-  });
+  };
+  const res =
+    page.kind === 'blogposts'
+      ? await api.asUser().requestConfluence(route`/wiki/api/v2/blogposts/${page.id}`, init)
+      : await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${page.id}`, init);
   if (res.status === 409) throw new Error('Someone saved this page a moment ago. Reload and try again.');
   if (res.status === 403) throw new Error('You can view this page but not edit it, so the sections were not added.');
   if (!res.ok) throw new Error(`Confluence did not save the page (${res.status}).`);

@@ -38,7 +38,8 @@ async function analyse(page: BriefPage, timeZone?: string, accountId?: string) {
 }
 
 function pageIdFrom(context: any, payload: any): string | undefined {
-  const id = context?.extension?.content?.id ?? payload?.pageId ?? payload?.context?.confluence?.contentId ?? payload?.context?.confluence?.pageId;
+  // || not ??: Rovo can send an empty pageId, which means "the page the user is on".
+  const id = context?.extension?.content?.id || payload?.pageId || payload?.context?.confluence?.contentId || payload?.context?.confluence?.pageId;
   return id ? String(id) : undefined;
 }
 
@@ -104,7 +105,7 @@ resolver.define('createSample', async ({ context, payload }) => {
     const launch = new Date(`${today}T00:00:00Z`);
     launch.setUTCDate(launch.getUTCDate() + 42);
     const stamp = new Date().toISOString().slice(11, 16).replace(':', '');
-    const created = await createPage(page.spaceId, page.id, `${SAMPLE_TITLE} ${today} ${stamp}`, sampleBrief(launch.toISOString().slice(0, 10)));
+    const created = await createPage(page.spaceId, page.kind === 'pages' ? page.id : undefined, `${SAMPLE_TITLE} ${today} ${stamp}`, sampleBrief(launch.toISOString().slice(0, 10)));
     return { created };
   } catch (e) {
     return fail(e);

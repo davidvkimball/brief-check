@@ -120,3 +120,40 @@ test('campaign names drop the word brief', () => {
   assert.equal(campaignName('Brief'), 'Brief');
   assert.equal(campaignName('Open house'), 'Open house');
 });
+
+test('table cells wrapped in <p>, as the Confluence editor saves them, stay one row', () => {
+  assert.deepEqual(storageToLines('<table><tbody><tr><th><p><strong>Owner</strong></p></th><td><p>Maya</p></td></tr></tbody></table>'), ['Owner | Maya']);
+  const r = scoreBrief('<table><tbody><tr><th><p>Budget</p></th><td><p>$500</p></td></tr><tr><th><p>Owner</p></th><td><p /></td></tr></tbody></table>', today);
+  assert.equal(r.fields.find((f) => f.key === 'budget')!.state, 'good');
+  assert.equal(r.fields.find((f) => f.key === 'owner')!.present, true, 'an empty value cell still has its label');
+});
+
+test('a column header row is not read as a label and value', () => {
+  const s = extractSections(storageToLines('<table><tr><th>Channel</th><th>Date</th><th>Owner</th></tr><tr><td>Email</td><td>3/1</td><td>Maya</td></tr></table>'));
+  assert.equal(s.channels, undefined);
+});
+
+test('task lists, template placeholders and status lozenges', () => {
+  const task = '<h2>Goal</h2><ac:task-list><ac:task><ac:task-id>1</ac:task-id><ac:task-status>incomplete</ac:task-status><ac:task-body>Raise awareness</ac:task-body></ac:task></ac:task-list>';
+  assert.deepEqual(storageToLines(task), ['# Goal', 'Raise awareness']);
+  assert.equal(scoreBrief(task, today).fields[0].state, 'weak', 'the task id is not a number in the goal');
+  assert.deepEqual(storageToLines('<h2>Goal</h2><p><ac:placeholder>Type the goal here</ac:placeholder></p>'), ['# Goal']);
+  const status = '<p>Budget: <ac:structured-macro ac:name="status"><ac:parameter ac:name="title">TBD</ac:parameter><ac:parameter ac:name="colour">Yellow</ac:parameter></ac:structured-macro></p>';
+  assert.match(scoreBrief(status, today).fields.find((f) => f.key === 'budget')!.note!, /Marked "TBD"/);
+});
+
+test('bracketed placeholders are not answers', () => {
+  assert.equal(scoreBrief('<p>Owner: [TBD]</p>', today).fields.find((f) => f.key === 'owner')!.state, 'missing');
+});
+
+test('words that only look like fields or months are not', () => {
+  for (const l of ['Who we are', 'Why now', 'Date created', 'Spring promo launch', 'Lead time', 'Pre-launch checklist']) assert.equal(fieldForLabel(l), undefined, l);
+  assert.equal(fieldForLabel('Who'), 'audience');
+  assert.equal(fieldForLabel("Who it's for"), 'audience');
+  assert.equal(fieldForLabel('Campaign launch'), 'launch');
+  assert.equal(fieldForLabel('Key dates'), 'launch');
+  assert.equal(scoreBrief('<h1>Spring promo launch</h1><p>We want 40 bookings by 5/31.</p>', today).launchDate, undefined);
+  assert.equal(parseDate('after the marketing 2 review, April 3', today), '2027-04-03');
+  assert.equal(parseDate('we may 5x it', today), undefined);
+  assert.equal(parseDate('Launch 14 Mar.', today), '2027-03-14');
+});

@@ -120,6 +120,8 @@ permissions:
   scopes:
     - read:page:confluence
     - write:page:confluence
+    - read:blogpost:confluence
+    - write:blogpost:confluence
     - read:jira-work
     - write:jira-work
     - storage:app
