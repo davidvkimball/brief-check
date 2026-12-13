@@ -1,0 +1,134 @@
+modules:
+  confluence:contentBylineItem:
+    - key: brief-check-byline
+      resource: main
+      resolver:
+        function: resolver
+      render: native
+      title: Brief Check
+      tooltip: Check this brief and plan the launch
+      icon: resource:icons;brief.svg
+      dynamicProperties:
+        function: fn-byline
+  rovo:agent:
+    - key: brief-check-agent
+      name: Brief Check
+      description: Reads a campaign or launch brief in Confluence, tells the team
+        what is missing before work starts, adds the missing sections, and turns
+        the brief into dated Jira tasks counted back from the launch date.
+      prompt: resource:agent-prompt;prompt.txt
+      conversationStarters:
+        - Is this brief ready to hand to the team?
+        - What is missing from this brief?
+        - Plan the launch from this brief
+        - Add the missing sections to this page
+        - Create the launch tasks in Jira
+      actions:
+        - check-brief
+        - plan-launch
+        - add-missing-sections
+        - create-launch-plan
+  action:
+    - key: check-brief
+      name: Check brief
+      function: fn-check-brief
+      actionVerb: GET
+      description: Scores a Confluence brief 0 to 100 on goal, audience, key message,
+        channels, launch date, budget, owner and success metric, with what was
+        found and advice for each weak or missing part.
+      inputs:
+        pageId:
+          title: Page ID
+          type: string
+          required: false
+          description: The Confluence page ID. Leave empty to use the page the user is
+            looking at.
+    - key: plan-launch
+      name: Plan launch
+      function: fn-plan-launch
+      actionVerb: GET
+      description: Builds a preview of the launch plan from a brief, with tasks for
+        each channel and a due date counted back from the launch date in working
+        days. Creates nothing.
+      inputs:
+        pageId:
+          title: Page ID
+          type: string
+          required: false
+          description: The Confluence page ID. Leave empty to use the page the user is
+            looking at.
+    - key: add-missing-sections
+      name: Add missing sections
+      function: fn-add-sections
+      actionVerb: UPDATE
+      description: Appends a heading and a one-line prompt to the brief page for each
+        part that is missing, so the owner can fill them in. Never changes
+        existing text.
+      inputs:
+        pageId:
+          title: Page ID
+          type: string
+          required: false
+          description: The Confluence page ID. Leave empty to use the page the user is
+            looking at.
+    - key: create-launch-plan
+      name: Create launch plan
+      function: fn-create-plan
+      actionVerb: CREATE
+      description: Creates the launch plan's tasks in a Jira project with due dates,
+        labelled with the brief, and returns the issue keys and a link to see
+        them all. Run plan-launch first and confirm the project with the user.
+      inputs:
+        projectKey:
+          title: Jira project key
+          type: string
+          required: true
+          description: The Jira project to create the tasks in, for example MKT.
+        pageId:
+          title: Page ID
+          type: string
+          required: false
+          description: The Confluence page ID. Leave empty to use the page the user is
+            looking at.
+        createAgain:
+          title: Create again
+          type: boolean
+          required: false
+          description: Only true if the user has been told a plan already exists for
+            this brief and still wants a second set of tasks.
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: fn-byline
+      handler: index.bylineProperties
+    - key: fn-check-brief
+      handler: index.actionCheckBrief
+    - key: fn-plan-launch
+      handler: index.actionPlanLaunch
+    - key: fn-add-sections
+      handler: index.actionAddSections
+    - key: fn-create-plan
+      handler: index.actionCreatePlan
+resources:
+  - key: main
+    path: src/frontend/index.tsx
+  - key: icons
+    path: static/icons
+  - key: agent-prompt
+    path: src/agent
+permissions:
+  scopes:
+    - read:page:confluence
+    - write:page:confluence
+    - read:jira-work
+    - write:jira-work
+    - storage:app
+app:
+  runtime:
+    name: nodejs24.x
+  compatibility:
+    confluence:
+      required: true
+    jira:
+      required: false
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000

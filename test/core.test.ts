@@ -1,0 +1,115 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { detectChannels, extractSections, fieldForLabel, outlineFor, parseDate, scoreBrief, storageToLines } from '../src/core/brief.ts';
+import { addWorkingDays, buildPlan, workingDaysBetween } from '../src/core/plan.ts';
+import { sampleBrief } from '../src/core/sample.ts';
+
+const today = '2026-12-14'; // a Monday
+
+test('labels map to fields, longest synonym first', () => {
+  assert.equal(fieldForLabel('Launch date'), 'launch');
+  assert.equal(fieldForLabel('Target audience'), 'audience');
+  assert.equal(fieldForLabel('Success metric'), 'metric');
+  assert.equal(fieldForLabel('KPIs'), 'metric');
+  assert.equal(fieldForLabel('Key message'), 'message');
+  assert.equal(fieldForLabel('Background'), undefined);
+  assert.equal(fieldForLabel('This is a long sentence that happens to mention the budget somewhere'), undefined);
+});
+
+test('storage format becomes headings, table rows and text', () => {
+  const lines = storageToLines('<h2>Goal &amp; aim</h2><p>Sell&nbsp;40</p><table><tr><th>Owner</th><td><ac:link><ri:user ri:account-id="x" /></ac:link></td></tr></table>');
+  assert.deepEqual(lines, ['# Goal & aim', 'Sell 40', 'Owner | @person']);
+});
+
+test('sections come from headings, colons and tables', () => {
+  const s = extractSections(['# Goal', 'Sell 40 passes', 'more text', 'Budget: $500', 'Owner | Maya', '# Notes', 'ignored', 'Audience:', 'Past customers in town']);
+  assert.equal(s.goal, 'Sell 40 passes more text');
+  assert.equal(s.budget, '$500');
+  assert.equal(s.owner, 'Maya');
+  assert.equal(s.audience, 'Past customers in town');
+});
+
+test('dates in common formats, next occurrence when no year', () => {
+  assert.equal(parseDate('Goes live 2027-03-14', today), '2027-03-14');
+  assert.equal(parseDate('March 14, 2027', today), '2027-03-14');
+  assert.equal(parseDate('Mar 3rd', today), '2027-03-03');
+  assert.equal(parseDate('14 March', today), '2027-03-14');
+  assert.equal(parseDate('12/20', today), '2026-12-20');
+  assert.equal(parseDate('2/30/2027', today), undefined);
+  assert.equal(parseDate('next spring', today), undefined);
+  assert.equal(parseDate('first 3/1/2027 then April 2, 2027', today), '2027-03-01');
+});
+
+test('channel detection', () => {
+  assert.deepEqual(detectChannels('Email newsletter, Instagram, flyers'), ['email', 'social', 'print']);
+  assert.deepEqual(detectChannels('Open house and a text to regulars'), ['event']);
+  assert.deepEqual(detectChannels('SMS blast'), ['sms']);
+  assert.deepEqual(detectChannels('word of mouth'), []);
+});
+
+test('the sample brief is caught on audience, goal, budget and metric', () => {
+  const r = scoreBrief(sampleBrief('2027-03-15'), today);
+  const by = Object.fromEntries(r.fields.map((f) => [f.key, f.state]));
+  assert.deepEqual(by, { goal: 'weak', audience: 'weak', message: 'good', channels: 'good', launch: 'good', budget: 'missing', owner: 'good', metric: 'weak' });
+  assert.equal(r.launchDate, '2027-03-15');
+  assert.deepEqual(r.channels, ['email', 'social', 'print']);
+  assert.equal(r.score, 8 + 8 + 10 + 15 + 15 + 0 + 10 + 5);
+  assert.equal(r.verdict, 'almost');
+  assert.match(r.next!, /^Add the budget/);
+});
+
+test('an empty page scores zero and asks for the goal first', () => {
+  const r = scoreBrief('', today);
+  assert.equal(r.score, 0);
+  assert.equal(r.verdict, 'not-ready');
+  assert.match(r.next!, /^Add the goal/);
+  assert.ok(r.fields.every((f) => f.state === 'missing' && f.note));
+});
+
+test('a complete brief is ready', () => {
+  const html = '<h2>Goal</h2><p>40 bookings by May 31</p><h2>Audience</h2><p>Past customers within 10 miles</p><h2>Offer</h2><p>Free chain clean with every tune-up</p><p>Channels: email and Instagram</p><p>Launch: April 1, 2027</p><p>Budget: $300</p><p>Owner: Maya</p><p>KPI: 40 bookings</p>';
+  const r = scoreBrief(html, today);
+  assert.equal(r.score, 100);
+  assert.equal(r.verdict, 'ready');
+  assert.equal(r.next, undefined);
+});
+
+test('placeholders and past dates are not answers', () => {
+  const r = scoreBrief('<p>Owner: TBD</p><p>Launch date: 2026-01-05</p>', today);
+  const owner = r.fields.find((f) => f.key === 'owner')!;
+  const launch = r.fields.find((f) => f.key === 'launch')!;
+  assert.equal(owner.state, 'missing');
+  assert.match(owner.note!, /TBD/);
+  assert.equal(launch.state, 'weak');
+  assert.match(launch.note!, /already passed/);
+});
+
+test('added outline prompts do not count as answers', () => {
+  const r = scoreBrief(outlineFor(['goal', 'budget']), today);
+  assert.equal(r.score, 0);
+  assert.match(outlineFor(['audience']), /<h2>Audience<\/h2><p><em>Fill in: Who exactly/);
+});
+
+test('working days skip weekends', () => {
+  assert.equal(addWorkingDays('2026-12-14', -1), '2026-12-11'); // Mon back to Fri
+  assert.equal(addWorkingDays('2026-12-11', 1), '2026-12-14');
+  assert.equal(addWorkingDays('2026-12-14', -10), '2026-11-30');
+  assert.equal(workingDaysBetween('2026-12-14', '2026-12-21'), 5);
+  assert.equal(workingDaysBetween('2026-12-21', '2026-12-14'), -5);
+});
+
+test('plan works back from launch and flags late tasks', () => {
+  const p = buildPlan('2027-03-15', ['email', 'print'], today, 'Spring promo');
+  assert.equal(p.tasks.length, 4 + 3 + 3);
+  assert.equal(p.tasks[0].summary, 'Sign off the brief for Spring promo');
+  assert.equal(p.tasks[0].due, addWorkingDays('2027-03-15', -22));
+  assert.equal(p.tasks.at(-1)!.summary, 'Report results against the goal for Spring promo');
+  assert.equal(p.lateCount, 0);
+  for (let i = 1; i < p.tasks.length; i++) assert.ok(p.tasks[i - 1].due <= p.tasks[i].due);
+
+  const tight = buildPlan('2026-12-21', ['print'], today);
+  assert.ok(tight.lateCount > 0);
+  assert.match(tight.summary, /overdue/);
+  assert.match(buildPlan('2026-12-01', [], today).summary, /passed/);
+  assert.equal(buildPlan('2027-03-15', [], today).tasks.filter((t) => t.channel).length, 4 + 3); // email and social by default
+});

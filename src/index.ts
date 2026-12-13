@@ -1,0 +1,205 @@
+import Resolver from '@forge/resolver';
+import { kvs } from '@forge/kvs';
+import { outlineFor, scoreBrief, type BriefReport } from './core/brief';
+import { buildPlan, type LaunchPlan } from './core/plan';
+import { SAMPLE_TITLE, sampleBrief } from './core/sample';
+import { appendToPage, createPage, createTasks, getPage, getProject, jqlLink, type BriefPage } from './atlassian';
+
+interface SavedPlan {
+  projectKey: string;
+  label: string;
+  keys: string[];
+  link: string;
+  createdAt: string;
+  launchDate: string;
+}
+
+/** Today in Pacific time by default; the plan uses calendar dates, not instants. */
+function todayIso(timeZone = 'America/Los_Angeles'): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+const planKey = (pageId: string) => `plan:${pageId}`;
+const projectKeyFor = (accountId?: string) => `project:${accountId ?? 'anon'}`;
+const labelFor = (pageId: string) => `brief-${pageId}`;
+const PROJECT_KEY = /^[A-Z][A-Z0-9_]{0,19}$/;
+
+async function analyse(page: BriefPage, timeZone?: string, accountId?: string) {
+  const today = todayIso(timeZone);
+  const report = scoreBrief(page.storage, today);
+  const plan = report.launchDate ? buildPlan(report.launchDate, report.channels, today, page.title) : undefined;
+  const saved = (await kvs.get(planKey(page.id))) as SavedPlan | undefined;
+  const lastProject = (await kvs.get(projectKeyFor(accountId))) as string | undefined;
+  return { page: { id: page.id, title: page.title, url: page.url }, report, ...(plan ? { plan } : {}), ...(saved ? { saved } : {}), ...(lastProject ? { lastProject } : {}), today };
+}
+
+function pageIdFrom(context: any, payload: any): string | undefined {
+  const id = context?.extension?.content?.id ?? payload?.pageId ?? payload?.context?.confluence?.contentId ?? payload?.context?.confluence?.pageId;
+  return id ? String(id) : undefined;
+}
+
+async function createPlan(pageId: string, projectKeyInput: string, accountId: string | undefined, timeZone: string | undefined, force: boolean) {
+  const projectKey = projectKeyInput.trim().toUpperCase();
+  if (!PROJECT_KEY.test(projectKey)) return { error: 'Enter a Jira project key, like MKT.' };
+  const saved = (await kvs.get(planKey(pageId))) as SavedPlan | undefined;
+  if (saved && !force) return { error: `A plan for this brief already exists in ${saved.projectKey} (${saved.keys.length} tasks). Create it again only if you mean to.`, saved };
+  const page = await getPage(pageId);
+  const today = todayIso(timeZone);
+  const report = scoreBrief(page.storage, today);
+  if (!report.launchDate) return { error: 'The brief needs a launch date before a plan can count back from it.' };
+  if (report.launchDate < today) return { error: 'The launch date has passed. Change it in the brief first.' };
+  const plan = buildPlan(report.launchDate, report.channels, today, page.title);
+  const project = await getProject(projectKey);
+  const label = labelFor(page.id);
+  const { created, failed } = await createTasks(project, plan.tasks, label, { title: page.title, url: page.url });
+  if (!created.length) return { error: `Jira did not create any tasks in ${projectKey}.${failed.length ? ` First problem: ${failed[0]}.` : ''}` };
+  const record: SavedPlan = { projectKey, label, keys: created.map((c) => c.key), link: jqlLink(page.site, label), createdAt: today, launchDate: report.launchDate };
+  await kvs.set(planKey(page.id), record);
+  await kvs.set(projectKeyFor(accountId), projectKey);
+  return { saved: record, created, failed, issueType: project.taskTypeName, noDueDate: created.filter((c) => !c.dueSet).length };
+}
+
+const fail = (e: unknown) => ({ error: e instanceof Error ? e.message : 'Something went wrong. Try again.' });
+
+// ---- UI resolver (Confluence byline popup) ----
+
+const resolver = new Resolver();
+
+resolver.define('check', async ({ context, payload }) => {
+  const id = pageIdFrom(context, payload);
+  if (!id) return { error: 'Open Brief Check from a published Confluence page.' };
+  try {
+    return await analyse(await getPage(id), (context as any)?.timezone, (context as any)?.accountId);
+  } catch (e) {
+    return fail(e);
+  }
+});
+
+resolver.define('addSections', async ({ context, payload }) => {
+  const id = pageIdFrom(context, payload);
+  if (!id) return { error: 'Open Brief Check from a published Confluence page.' };
+  try {
+    const page = await getPage(id);
+    const report = scoreBrief(page.storage, todayIso((context as any)?.timezone));
+    const missing = report.fields.filter((f) => !f.present).map((f) => f.key);
+    if (!missing.length) return { added: [] };
+    await appendToPage(page, outlineFor(missing), 'Brief Check added the missing sections');
+    return { added: missing.map((k) => report.fields.find((f) => f.key === k)!.label) };
+  } catch (e) {
+    return fail(e);
+  }
+});
+
+resolver.define('createSample', async ({ context, payload }) => {
+  const id = pageIdFrom(context, payload);
+  if (!id) return { error: 'Open Brief Check from a published Confluence page.' };
+  try {
+    const page = await getPage(id);
+    const today = todayIso((context as any)?.timezone);
+    // Launch about six weeks out so the sample plan has room and nothing is late.
+    const launch = new Date(`${today}T00:00:00Z`);
+    launch.setUTCDate(launch.getUTCDate() + 42);
+    const stamp = new Date().toISOString().slice(11, 16).replace(':', '');
+    const created = await createPage(page.spaceId, page.id, `${SAMPLE_TITLE} ${today} ${stamp}`, sampleBrief(launch.toISOString().slice(0, 10)));
+    return { created };
+  } catch (e) {
+    return fail(e);
+  }
+});
+
+resolver.define('createPlan', async ({ context, payload }) => {
+  const id = pageIdFrom(context, payload);
+  if (!id) return { error: 'Open Brief Check from a published Confluence page.' };
+  const p = payload as { projectKey?: string; force?: boolean };
+  try {
+    return await createPlan(id, p.projectKey ?? '', (context as any)?.accountId, (context as any)?.timezone, Boolean(p.force));
+  } catch (e) {
+    return fail(e);
+  }
+});
+
+export const handler = resolver.getDefinitions();
+
+// ---- Byline title: the score shows on the page without opening anything ----
+
+export async function bylineProperties(payload: any) {
+  try {
+    const id = pageIdFrom(payload?.context ?? payload, payload);
+    if (!id) return { title: 'Brief Check' };
+    const page = await getPage(id, true);
+    const r = scoreBrief(page.storage, todayIso());
+    return { title: `Brief ${r.score}/100`, tooltip: r.next ? `${r.verdictLabel}. ${r.next}` : `${r.verdictLabel}. Create the launch plan.` };
+  } catch {
+    return { title: 'Brief Check' };
+  }
+}
+
+// ---- Rovo actions ----
+
+function briefForAgent(page: BriefPage, report: BriefReport, plan?: LaunchPlan) {
+  return {
+    page: { title: page.title, url: page.url },
+    score: report.score,
+    verdict: report.verdictLabel,
+    nextStep: report.next ?? 'Nothing missing. Create the launch plan.',
+    fields: report.fields.map((f) => ({ field: f.label, state: f.state, ...(f.value ? { found: f.value } : {}), ...(f.note ? { advice: f.note } : {}) })),
+    channels: report.channels,
+    ...(report.launchDate ? { launchDate: report.launchDate } : {}),
+    ...(plan ? { plan: { summary: plan.summary, tasks: plan.tasks.map((t) => ({ task: t.summary, due: t.due, ...(t.late ? { late: true } : {}) })) } } : {}),
+  };
+}
+
+export async function actionCheckBrief(payload: any) {
+  const id = pageIdFrom(undefined, payload);
+  if (!id) return { error: 'Open a Confluence page with a brief, or give me its page ID.' };
+  try {
+    const page = await getPage(id);
+    const report = scoreBrief(page.storage, todayIso());
+    return briefForAgent(page, report);
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function actionPlanLaunch(payload: any) {
+  const id = pageIdFrom(undefined, payload);
+  if (!id) return { error: 'Open a Confluence page with a brief, or give me its page ID.' };
+  try {
+    const page = await getPage(id);
+    const today = todayIso();
+    const report = scoreBrief(page.storage, today);
+    if (!report.launchDate) return { ...briefForAgent(page, report), error: 'The brief has no launch date, so there is nothing to count back from. Ask the user for one.' };
+    return briefForAgent(page, report, buildPlan(report.launchDate, report.channels, today, page.title));
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function actionCreatePlan(payload: any) {
+  const id = pageIdFrom(undefined, payload);
+  if (!id) return { error: 'Open a Confluence page with a brief, or give me its page ID.' };
+  try {
+    return await createPlan(id, String(payload?.projectKey ?? ''), payload?.context?.accountId, undefined, payload?.createAgain === true || payload?.createAgain === 'true');
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function actionAddSections(payload: any) {
+  const id = pageIdFrom(undefined, payload);
+  if (!id) return { error: 'Open a Confluence page with a brief, or give me its page ID.' };
+  try {
+    const page = await getPage(id);
+    const report = scoreBrief(page.storage, todayIso());
+    const missing = report.fields.filter((f) => !f.present).map((f) => f.key);
+    if (!missing.length) return { added: [], message: 'Every section already has a heading or a value.' };
+    await appendToPage(page, outlineFor(missing), 'Brief Check added the missing sections');
+    return { added: missing.map((k) => report.fields.find((f) => f.key === k)!.label) };
+  } catch (e) {
+    return fail(e);
+  }
+}
