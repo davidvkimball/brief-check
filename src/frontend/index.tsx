@@ -33,6 +33,7 @@ const STATE: Record<FieldResult['state'], { label: string; appearance: 'success'
 const VERDICT: Record<BriefReport['verdict'], 'success' | 'warning' | 'error'> = { ready: 'success', almost: 'warning', 'not-ready': 'error' };
 
 const row = xcss({ paddingBlock: 'space.075', borderBottomColor: 'color.border', borderBottomStyle: 'solid', borderBottomWidth: 'border.width' });
+const dateCol = xcss({ width: '96px' });
 const card = xcss({ padding: 'space.150', backgroundColor: 'color.background.neutral.subtle', borderRadius: 'border.radius' });
 
 const fmt = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -107,8 +108,9 @@ function App() {
 
   const { report, plan, saved, progress, progressError } = data;
   const missingHeadings = report.fields.filter((f) => !f.present).length;
-  // Nearly empty and still missing headings. Once the sections are added, the field list takes over.
-  const empty = report.wordCount < 15 && missingHeadings > 0;
+  // Nearly empty, or not a brief at all (the byline's test: fewer than 3 brief parts named). Once the
+  // sections are added, the field list takes over.
+  const empty = (report.wordCount < 15 && missingHeadings > 0) || report.fields.filter((f) => f.present).length < 3;
 
   return (
     <Stack space="space.200">
@@ -121,7 +123,7 @@ function App() {
         </Inline>
         <ProgressBar value={report.score / 100} ariaLabel={`Brief score ${report.score} out of 100`} appearance={report.verdict === 'ready' ? 'success' : 'default'} />
         {report.next ? (
-          <SectionMessage appearance={VERDICT[report.verdict]}>
+          <SectionMessage appearance={VERDICT[report.verdict]} title="Next edit">
             <Text>{report.next}</Text>
           </SectionMessage>
         ) : (
@@ -141,7 +143,7 @@ function App() {
       {empty && (
         <Box xcss={card}>
           <Stack space="space.100">
-            <Text>This page is nearly empty. Add the eight sections as headings, or open a filled-in example to see what Brief Check looks for.</Text>
+            <Text>This page does not look like a brief yet. Add the eight sections as headings, or create a filled-in example to see what Brief Check looks for.</Text>
             <Inline space="space.100">
               <Button appearance="primary" onClick={addSections} isDisabled={busy !== null}>{busy === 'sections' ? 'Adding...' : 'Add the sections'}</Button>
               <Button onClick={sample} isDisabled={busy !== null}>{busy === 'sample' ? 'Creating...' : 'Create a sample brief'}</Button>
@@ -150,6 +152,7 @@ function App() {
         </Box>
       )}
 
+      {!empty && (
       <Stack space="space.0">
         <Heading size="xsmall">What the brief says</Heading>
         {report.fields.map((f) => (
@@ -171,6 +174,7 @@ function App() {
           </Box>
         )}
       </Stack>
+      )}
 
       <Stack space="space.100">
         <Heading size="xsmall">Launch plan</Heading>
@@ -183,7 +187,7 @@ function App() {
               {(showAll ? plan.tasks : plan.tasks.slice(0, 6)).map((t, i) => (
                 <Box key={`${t.summary}-${i}`} xcss={row}>
                   <Inline space="space.100" alignBlock="center">
-                    <Text>{fmt(t.due)}</Text>
+                    <Box xcss={dateCol}><Text color="color.text.subtle">{fmt(t.due)}</Text></Box>
                     {t.late && <Lozenge appearance="removed">Late</Lozenge>}
                     <Text>{t.summary}</Text>
                   </Inline>

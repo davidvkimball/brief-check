@@ -316,10 +316,10 @@ export function scoreBrief(storage: string, today: string): BriefReport {
   const next = !top
     ? undefined
     : top.state === 'weak'
-      ? `Sharpen the ${name}: ${top.note}`
+      ? `Sharpen the ${name}. ${top.note}`
       : top.value
         ? `Fill in the ${name}. It still says "${top.value}".`
-        : `Add the ${name}: ${top.note}`;
+        : `Add the ${name}. ${top.note}`;
   return { score, verdict, verdictLabel, fields, channels, ...(launchDate ? { launchDate } : {}), ...(next ? { next } : {}), wordCount: words(all) };
 }
 
