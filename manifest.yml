@@ -185,6 +185,13 @@ permissions:
     - write:jira-work
     - storage:app
 app:
+  rovo:
+    tag: brief
+    description: Scores campaign briefs in Confluence and plans dated Jira launch tasks
+    keywords:
+      - campaign-brief
+      - launch-plan
+      - marketing
   runtime:
     name: nodejs24.x
   compatibility:
