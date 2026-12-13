@@ -272,7 +272,7 @@ function judge(key: FieldKey, value: string, today: string): { state: FieldState
     case 'launch': {
       const date = parseDate(v, today);
       if (!date) return { state: 'weak', note: 'Write the launch as a date, like March 14, 2027, so the plan can count back from it.' };
-      if (date < today) return { state: 'weak', note: `The launch date (${date}) has already passed. Move it or mark the brief as done.` };
+      if (date < today) return { state: 'weak', note: `The launch date (${niceDate(date)}) has already passed. Move it or mark the brief as done.` };
       return { state: 'good' };
     }
     case 'budget':
@@ -284,6 +284,15 @@ function judge(key: FieldKey, value: string, today: string): { state: FieldState
   }
 }
 
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** "2027-03-15" as "Mon, Mar 15, 2027", for people. Anything else is returned as is. */
+export function niceDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!m) return iso;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return `${DAYS[d.getUTCDay()]}, ${MONTHS[d.getUTCMonth()].replace(/^./, (c) => c.toUpperCase())} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
+}
+
 export function scoreBrief(storage: string, today: string): BriefReport {
   const lines = storageToLines(storage);
   const sections = extractSections(lines);
@@ -292,7 +301,7 @@ export function scoreBrief(storage: string, today: string): BriefReport {
     const value = sections[f.key] ?? '';
     const { state, note } = judge(f.key, value, today);
     const points = state === 'good' ? f.weight : state === 'weak' ? Math.round(f.weight / 2) : 0;
-    return { key: f.key, label: f.label, state, points, weight: f.weight, present: f.key in sections, ...(value.trim() ? { value: clip(value.trim()) } : {}), note: note ?? (state === 'missing' ? f.ask : undefined) };
+    return { key: f.key, label: f.label, state, points, weight: f.weight, present: f.key in sections, ...(value.trim() ? { value: clip(f.key === 'launch' ? niceDate(value) : value.trim()) } : {}), note: note ?? (state === 'missing' ? f.ask : undefined) };
   });
   const score = fields.reduce((n, f) => n + f.points, 0);
   // Channels: prefer the Channels section, fall back to the whole brief so a plan still has something to work with.

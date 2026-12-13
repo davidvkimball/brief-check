@@ -207,3 +207,9 @@ test('slip check: on track, at risk, behind, done', () => {
   assert.equal(planProgress([t('A', '2026-12-01', true)], today).state, 'done');
   assert.match(planProgress([], today).summary, /no tasks in Jira/);
 });
+
+test('the launch date is shown to people as a date, not an ISO string', async () => {
+  const { niceDate } = await import('../src/core/brief.ts');
+  assert.equal(niceDate('2027-03-15'), 'Mon, Mar 15, 2027');
+  assert.equal(niceDate('next spring'), 'next spring');
+});
