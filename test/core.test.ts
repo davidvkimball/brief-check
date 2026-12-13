@@ -212,4 +212,6 @@ test('the launch date is shown to people as a date, not an ISO string', async ()
   const { niceDate } = await import('../src/core/brief.ts');
   assert.equal(niceDate('2027-03-15'), 'Mon, Mar 15, 2027');
   assert.equal(niceDate('next spring'), 'next spring');
+  assert.equal(niceDate('2027-02-30'), '2027-02-30', 'impossible dates are shown as written, never rolled over');
+  assert.equal(niceDate('2027-13-45'), '2027-13-45');
 });
